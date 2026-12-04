@@ -4,10 +4,12 @@
   KM 世界联调一键脚本：构建 -> 合笼 -> 起服 -> 自动进 TEST 世界 -> 按日志事件判定 -> 收尾杀服。
   在仓库根执行：.\tool\test-km.ps1
   退出码：0 全绿；1 构建挂；2 起服挂；3 进世界超时。
+  加 -KeepUp 则验证通过后留服不杀（调 MCP 时用），默认杀服。
 #>
 param(
   [string]$World = 'TEST-legacy',
-  [int]$TimeoutSeconds = 600
+  [int]$TimeoutSeconds = 600,
+  [switch]$KeepUp
 )
 $ErrorActionPreference = 'Stop'
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-25.0.4.1'
@@ -55,9 +57,17 @@ try {
   $t = Get-Content $Log -Raw
   $hasKernel = $t -match 'gtnh_shell_kernel'
   $hasMcp = $t -match 'gtnh_shell_mcp'
-  if ($hasKernel -and $hasMcp) { Write-Output '[km] 双 mod 都在，全绿'; exit 0 }
-  Write-Output '[km] 缺 mod，失败'; exit 3
+  if (-not ($hasKernel -and $hasMcp)) { Write-Output '[km] 缺 mod，失败'; exit 3 }
+  Write-Output '[km] 双 mod 都在，等 10 秒看服稳不稳'
+  Start-Sleep -Seconds 10
+  $alive = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*lwjgl*' -or $_.CommandLine -like '*GradleStart*' }
+  if ($alive) { Write-Output '[km] 彻底 ok，服已稳定'; exit 0 }
+  Write-Output '[km] 服没挺住，失败'; exit 3
 } finally {
-  taskkill /PID $Proc.Id /T /F 2>$null | Out-Null
-  Write-Output '[km] 服已回收'
+  if ($KeepUp) {
+    Write-Output ('[km] 留服：进程 ' + $Proc.Id + '，窗口不用关，日志 ' + $Log)
+  } else {
+    taskkill /PID $Proc.Id /T /F 2>$null | Out-Null
+    Write-Output '[km] 服已回收'
+  }
 }
