@@ -1,0 +1,15 @@
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.jvm.toolchain.JavaToolchainService
+allprojects { p ->
+    p.afterEvaluate {
+        ["runClient17", "runServer17"].each { n ->
+            def t = p.tasks.findByName(n)
+            if (t != null) {
+                def service = p.extensions.getByType(JavaToolchainService)
+                t.javaLauncher.set(service.launcherFor {
+                    languageVersion = JavaLanguageVersion.of(17)
+                })
+            }
+        }
+    }
+}
