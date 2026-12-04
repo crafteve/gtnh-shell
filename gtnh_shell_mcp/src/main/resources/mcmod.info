@@ -1,0 +1,18 @@
+{
+  "modListVersion": 2,
+  "modList": [
+    {
+      "modid": "${modId}",
+      "name": "${modName}",
+      "description": "GTNH Shell MCP: client read-only knowledge bridge.",
+      "version": "${modVersion}",
+      "mcversion": "${minecraftVersion}",
+      "url": "",
+      "authorList": ["gtnh-shell contributors"],
+      "credits": "",
+      "logoFile": "",
+      "screenshots": [],
+      "useDependencyInformation": false
+    }
+  ]
+}

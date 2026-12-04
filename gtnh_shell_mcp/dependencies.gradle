@@ -1,0 +1,6 @@
+// 空骨架：先把构建跑通，不配 shadow。
+// 内核以后加 AE2/GT 硬依赖，桥以后加 NEI compileOnly + MCP SDK shadow。
+dependencies {
+    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}

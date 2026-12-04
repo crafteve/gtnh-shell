@@ -1,0 +1,107 @@
+# AGENTS.md
+
+在本仓库干活的 Agent：先读本文件。给人看的讨论记录在 docs 里，不在这里。
+
+## 项目概述
+
+gtnh-shell 是 GTNH 1.7.10 的 AE2 附属。内核在服务端管 AE 网络与机器之间的资源进出；桥在客户端把 NEI 配方与物品供给 AI，也可独立当知识库用。
+
+技术栈：MC 1.7.10 / Forge 10.13.4.1614 / GTNHGradle 2.0.33 / 只支持 Java 17 以上（`enableModernJavaSyntax = modern`，`forceToolchainVersion = 17`，daemon 跑在 JDK 25 上）。一个仓库、两个独立模组，复合构建（根只做聚合）。
+
+| 模组 | modid | 包名 | 版本 | 跑在哪 |
+|---|---|---|---|---|
+| 内核 | `gtnh_shell_kernel` | `io.github.gtnhshell.kernel` | 各自的 `modVersion`，tag 打 `kernel-x.y.z` | 服务端（权威，唯一有副作用的一家） |
+| 桥 | `gtnh_shell_mcp` | `io.github.gtnhshell.mcp` | 各自的 `modVersion`，tag 打 `mcp-x.y.z` | 客户端（只读；内核无 MCP、无端口、无令牌） |
+
+边界：不猜配方；不接管机器（配方、能量、加工时间一律不动）；机器之间不直连，所有交换经过 AE 网络；配方与物品 id 查询只在桥里做，不进内核。
+
+## 仓库结构
+
+```
+gtnh-shell/                        ← 聚合根（只传话，不放模组逻辑）
+├─ gtnh_shell_kernel/              ← 服务端权威，唯一副作用
+│   ├─ src/main/java               ← 游戏代码（地址树、动作层、执行层以后落这里）
+│   ├─ src/main/resources          ← mcmod.info（游戏里显示的名片）
+│   ├─ settings.gradle.kts        ← 报户口
+│   ├─ gradle.properties           ← 身份证（modid、包名、版本）
+│   ├─ build.gradle.kts            ← 菜单
+│   └─ dependencies.gradle         ← 进货单（AE2、GT 硬依赖以后加在这里）
+├─ gtnh_shell_mcp/                 ← 客户端只读，零副作用，可独立
+│   ├─ src/main/java               ← 游戏代码（NEI 查询、MCP 端口以后落这里）
+│   ├─ src/main/resources          ← mcmod.info
+│   └─ settings / props / build / deps  ← 与内核对称，各自独立一套
+├─ docs/spec/                      ← 两家唯一共识（身份写法 + 用例数据，两家测试各跑一遍）
+├─ docs/草稿纸/                    ← 讨论笔记（NN-标题编号，只记结论不写实现，不当约束）
+├─ gradle/ + gradlew               ← 全仓共用一套 wrapper
+└─ .tmp/                            ← 临时区（参考拷贝只读，验证草稿），可删可重建，不提交
+```
+
+运行归属（认准，别装错边）：服务端跑 kernel，客户端跑 mcp；单机两家同装，专用服务器只装 kernel。
+
+## 构建与测试
+
+终端用 PowerShell 7。每条命令执行前先配好 JDK：
+
+```
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-25.0.4.1"
+```
+
+（注意：`C:\Program Files\Java\jdk-25` 是个空壳目录，用 `jdk-25.0.4.1`。GTNHGradle 的 settings 插件要求运行时 25 以上，代码按 Java 17 写。）
+
+| 任务 | 命令（在仓库根执行） |
+|---|---|
+| 全部构建 | `.\gradlew --no-daemon buildAll` |
+| 单家构建 | `.\gradlew --no-daemon buildKernel` / `buildMcp` |
+| 全部测试 | `.\gradlew --no-daemon testAll` |
+| 修格式 | `.\gradlew --no-daemon :gtnh_shell_kernel:spotlessApply` |
+
+`build` 自带 spotless + checkstyle；格式挂了用 `spotlessApply` 修，别手改规则。每家也能用根的 wrapper 在自己目录里单独构建。
+
+## 惯例
+
+- modid / 文件夹用下划线（`gtnh_shell_kernel`）；FML 不认杠。包名小写连写（`io.github.gtnhshell.kernel`）。
+- 版本各走各的；tag 带前缀（`kernel-0.0.1`、`mcp-0.0.1`）。CHANGELOG 见文档规范。
+- 两家之间不私拉引用（软链接、相对路径跨目录读源码一律不许）。要共识只走 `docs/spec`。
+- 新建包、新建目录先写进计划（含放哪、为什么、归谁管），批了再建。
+- 所有东西都在本仓内；参考拷贝只进 `.tmp/`。隔壁 `D:\DSH\ae2vf-1.7.10` 与 `.tmp/gtnh-mcp-ref` 同为本项目只读参考，不进本仓、不提交。不许整删 `.tmp/`，只动自己新建的文件。
+- shell 留但做减法：不做完整 shell，`while` / `for` 不同时上。`help` 是产品面：一命令一条目，每条有能粘贴跑的例子；报错指到 `help <命令>`。开发纪律不许塞进 help 输出。
+
+## 文档地图
+
+- `docs/spec/` —— 有约束力的契约。改它要在计划里单列并获批。
+- `docs/草稿纸/` —— 背景讨论，编号 `NN-标题`。不许当约束引用。
+- 本文件是唯一约束源。计划落盘进仓库并提交，不只停在对话里。
+
+## 代码规范
+
+- 命名：类 PascalCase、方法字段 camelCase、常量 UPPER_SNAKE、包小写。行为类以 `-er` / `-or` 结尾，数据类用名词后缀；record 与 enum 不共用同一后缀。布尔参数不传裸值，超时写成 `timeoutTicks` 这类带单位的名字。
+- 提到类型名必标种类：`Xxx`（class/record/enum/method/field），不让读者猜。
+- 一致性：同一动作全仓一种写法；成对操作（save/load、register/unregister）必须成对，异常路径也要对称收尾；零残留（注释掉的代码、死字段、孤儿资源、无期限 TODO 不许留）；共用动作只写一份，出现第二份就收口。
+- 失败语义：游戏循环内用返回码，不抛异常；降级必须留痕，禁止静默成功；外部输入与网络包在边界校验一次，内部直接信任。
+- 注释：全中文、句号结尾；每个类与公开方法写 Javadoc（为谁加的、为什么、前后置条件、副作用）；只写意图不复述代码；不用 emoji。
+- 数据与结构：不可变优先；资源身份以 AE 堆栈为准，不自造类型；存档读写对称、键名常量化；包即层，包名只用单数领域名词，禁 `util/common`；依赖不成环；客户端代码不许漏进服务端。
+- 网络与编码：服务端重校验客户端一切输入；改包结构先升协议版本；全仓 UTF-8 无 BOM，见到乱码按失败重做。
+
+## 工作规范
+
+- 先计划后执行：查代码与文档 → 写计划（改哪些文件、为什么、验证方式、风险）→ 等确认 → 照计划执行并自查。新建包、改数据结构要在计划里逐项列，卡住先问。
+- 验证与提交：`buildAll` 绿了才提交，一次提交一件事；提交前 `git status` 确认干净。核心逻辑优先写成可独立验证的纯函数，再进游戏验。
+- 审查：大改动与重构用严格评审 skill 收口；先分清是重构（行为不变）还是改行为。
+- 游戏测试：Agent 自测走自动化（进世界 + 指令验收），不靠手点 GUI；请用户测时给清单（编号、前置、步骤、预期、回归面）。
+- 派活：方向没写死不开工；机械的类型替换批量做，不逐文件磨。
+
+## 文档规范
+
+- 本文件是唯一约束源；改它要在计划里单列并获批，计划外不动。
+- `docs/草稿纸/`：文件名 `NN-标题`（号不复用），开头三行状态/日期/一句话目标；条目只记结论，并标来源（用户已确认/想法待确认/Agent建议/已推翻）；定稿改状态，不覆盖旧稿。
+- `docs/spec/` 是契约：改契约先补用例，两家测试同跑。
+- CHANGELOG 共用一本、两家各一节；每条 `[YYYY-MM-DD HH:mm] 一句话`，新条插节首。
+- 实现细节进代码注释与对应文档，不进本文件。
+
+## Git
+
+- Conventional Commits + 模组 scope（`feat(kernel): ...`、`fix(mcp): ...`），中文描述可以。
+- 绿了才提交；不许擅自 push，只听明确指令推。
+- 不提交 `run/`、`build/`、`.gradle/`、`.idea/`、`.tmp/`。
+- 分支：远端与主分支未定，定了补这一句；两家同仓同分支走，不各建分支。
+- scope 用模组名：`feat(kernel)`、`fix(mcp)`、`docs(spec)`。
