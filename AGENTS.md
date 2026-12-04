@@ -54,8 +54,11 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-25.0.4.1"
 | 单家构建 | `.\gradlew --no-daemon buildKernel` / `buildMcp` |
 | 全部测试 | `.\gradlew --no-daemon testAll` |
 | 修格式 | `.\gradlew --no-daemon :gtnh_shell_kernel:spotlessApply` |
+| KM 一键联调 | `.\tool\test-km.ps1`（`-KeepUp` 留服不杀） |
 
 `build` 自带 spotless + checkstyle；格式挂了用 `spotlessApply` 修，别手改规则。每家也能用根的 wrapper 在自己目录里单独构建。
+
+本地起服一律走 `tool/` 脚本，不要手拼 `runClient17` 长命令（`-I`、`-x`、`--no-configuration-cache`、`-PtestWorld` 缺一个就起不来）。`tool/local-jdk17.init.gradle` 只在命令行用 `-I` 显式引用。
 
 ## 惯例
 
