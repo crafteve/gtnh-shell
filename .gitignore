@@ -3,7 +3,11 @@
 /.idea/
 /.vscode/
 /run/
+**/run/
 /build/
+**/build/
+.tmp/
+.dsh-meow/
 /eclipse/
 .classpath
 .project
