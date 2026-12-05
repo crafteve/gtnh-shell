@@ -5,11 +5,15 @@
   在仓库根执行：.\tool\test-km.ps1
   退出码：0 全绿；1 构建挂；2 起服挂；3 进世界超时。
   加 -KeepUp 则验证通过后留服不杀（调 MCP 时用），默认杀服。
+  加 -Probe 则透传 -PtestProbe=1 跑配方查询实验（RecipeQueryProbe，结果见 docs/草稿纸/01-...）。
 #>
 param(
   [string]$World = 'TEST-legacy',
   [int]$TimeoutSeconds = 600,
-  [switch]$KeepUp
+  [switch]$KeepUp,
+  [switch]$Probe,
+  [switch]$Case,
+  [switch]$Catalyst
 )
 $ErrorActionPreference = 'Stop'
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-25.0.4.1'
@@ -41,6 +45,9 @@ $Log = Join-Path $LogDir 'km-test.log'
 if (Test-Path $Log) { Remove-Item -Force $Log }
 $InitScript = Join-Path $Root 'tool/local-jdk17.init.gradle'
 $Args = '--no-daemon --no-configuration-cache -I "' + $InitScript + '" -p gtnh_shell_mcp runClient17 -x :setupHotswapAgent17 "-PtestWorld=' + $World + '"'
+if ($Probe) { $Args += ' -PtestProbe=1' }
+if ($Case) { $Args += ' -PtestCase=1' }
+if ($Catalyst) { $Args += ' -PtestCatalyst=1' }
 $Proc = Start-Process -FilePath "$Root\gradlew.bat" -ArgumentList $Args -RedirectStandardOutput $Log -WindowStyle Hidden -PassThru
 Write-Output ('[km] 服进程：' + $Proc.Id)
 

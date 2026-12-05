@@ -501,6 +501,7 @@ public final class McpEndpoint implements AutoCloseable {
                     return;
                 }
                 if (!authorized(exchange)) {
+                    LOGGER.info("MCP request denied: bad authorization.");
                     exchange.getResponseHeaders()
                         .set("WWW-Authenticate", "Bearer realm=\"gtnh-shell-mcp\"");
                     httpError(exchange, 401, "Authentication required");
@@ -553,6 +554,7 @@ public final class McpEndpoint implements AutoCloseable {
                 }
                 String method = (String) envelope.get("method");
                 Object id = envelope.get("id");
+                LOGGER.info("MCP request: method=" + method + ", hasId=" + (id != null) + ".");
                 if (!"initialize".equals(method) && version == null) {
                     rpcError(exchange, 400, id, -32600, "MCP-Protocol-Version is required after initialize");
                     return;

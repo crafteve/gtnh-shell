@@ -1,0 +1,270 @@
+package io.github.gtnhshell.mcp.lookup;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.item.ItemStack;
+
+import codechicken.nei.ItemList;
+import codechicken.nei.PositionedStack;
+import codechicken.nei.recipe.GuiCraftingRecipe;
+import codechicken.nei.recipe.GuiUsageRecipe;
+import codechicken.nei.recipe.ICraftingHandler;
+import codechicken.nei.recipe.IRecipeHandler;
+import codechicken.nei.recipe.IUsageHandler;
+import codechicken.nei.recipe.RecipeCatalysts;
+import io.github.gtnhshell.mcp.protocol.ToolExecutionException;
+
+/**
+ * 配方与用途查询：按 NEI 的配方类型分组，机器折叠后分页返回。
+ *
+ * <p>
+ * 没有锁定类型时返回每个类型的前几台机器与前几条配方（粗查）；
+ * 锁定类型后返回该类型的全部机器与可翻页的配方（细查）。
+ * </p>
+ */
+public final class RecipeLookup {
+
+    /** 分页条数默认值。 */
+    public static final int DEFAULT_LIMIT = 20;
+
+    /** 分页条数上限。 */
+    public static final int MAX_LIMIT = 50;
+
+    /** 粗查最多列出的类型数。 */
+    public static final int MAX_GROUPS = 30;
+
+    /** 粗查默认类型数：默认列全，避免玩家看到的标签页比返回的多。 */
+    public static final int DEFAULT_GROUPS = MAX_GROUPS;
+
+    /** 粗查每组预览配方上限。 */
+    public static final int MAX_PER_GROUP = 10;
+
+    /** 粗查每组默认预览条数。 */
+    public static final int DEFAULT_PER_GROUP = 5;
+
+    /** 粗查每类预览的机器数。 */
+    private static final int PREVIEW_MACHINES = 2;
+
+    /** 工具类不实例化。 */
+    private RecipeLookup() {}
+
+    /**
+     * 执行一次查询。
+     *
+     * @param direction     查询方向。
+     * @param rawTarget     契约 id。
+     * @param type          锁定的配方类型；为空表示粗查。
+     * @param offset        起始下标，仅锁定模式使用。
+     * @param limit         返回条数，仅锁定模式使用。
+     * @param limitGroups   粗查最多列出的类型数。
+     * @param limitPerGroup 粗查每组预览条数。
+     * @return 查询结果。
+     * @throws ToolExecutionException 目标非法或查询失败。
+     */
+    public static Map<String, Object> find(RecipeDirection direction, String rawTarget, String type, int offset,
+        int limit, int limitGroups, int limitPerGroup) throws ToolExecutionException {
+        if (!ItemList.loadFinished) {
+            throw new ToolExecutionException("not_ready", "The item list is still loading; retry shortly.");
+        }
+        ItemStack target = TargetResolver.resolve(rawTarget);
+        List<IRecipeHandler> handlers = query(direction, target);
+        if (handlers.isEmpty()) {
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("target", rawTarget);
+            empty.put("groups", new ArrayList<>());
+            return empty;
+        }
+        Map<String, List<IRecipeHandler>> groups = groupByType(handlers);
+        String lockType = type == null ? "" : type.trim();
+        if (lockType.isEmpty()) {
+            return summary(
+                rawTarget,
+                groups,
+                clamp(limitGroups, 1, MAX_GROUPS, DEFAULT_GROUPS),
+                clamp(limitPerGroup, 1, MAX_PER_GROUP, DEFAULT_PER_GROUP));
+        }
+        return detail(rawTarget, groups, lockType, Math.max(0, offset), clamp(limit, 1, MAX_LIMIT, DEFAULT_LIMIT));
+    }
+
+    /**
+     * 调 NEI 查询入口。
+     *
+     * @param direction 查询方向。
+     * @param target    目标物品。
+     * @return 处理器列表。
+     */
+    private static List<IRecipeHandler> query(RecipeDirection direction, ItemStack target) {
+        List<IRecipeHandler> handlers = new ArrayList<>();
+        if (direction == RecipeDirection.RECIPES) {
+            for (ICraftingHandler handler : GuiCraftingRecipe.getCraftingHandlers("item", target)) {
+                handlers.add(handler);
+            }
+        } else {
+            for (IUsageHandler handler : GuiUsageRecipe.getUsageHandlers("item", target)) {
+                handlers.add(handler);
+            }
+        }
+        return handlers;
+    }
+
+    /**
+     * 按配方类型分组，保持 NEI 顺序。
+     *
+     * @param handlers 处理器列表。
+     * @return 类型到处理器的映射。
+     */
+    private static Map<String, List<IRecipeHandler>> groupByType(List<IRecipeHandler> handlers) {
+        Map<String, List<IRecipeHandler>> groups = new LinkedHashMap<>();
+        for (IRecipeHandler handler : handlers) {
+            String type = String.valueOf(RecipeCatalysts.getRecipeID(handler));
+            groups.computeIfAbsent(type, key -> new ArrayList<>())
+                .add(handler);
+        }
+        return groups;
+    }
+
+    /**
+     * 粗查：每个类型给机器预览与配方预览。
+     *
+     * @param target        目标 id。
+     * @param groups        分组。
+     * @param limitGroups   最多类型数。
+     * @param limitPerGroup 每组预览条数。
+     * @return 结果。
+     */
+    private static Map<String, Object> summary(String target, Map<String, List<IRecipeHandler>> groups, int limitGroups,
+        int limitPerGroup) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map.Entry<String, List<IRecipeHandler>> entry : groups.entrySet()) {
+            if (result.size() >= limitGroups) break;
+            List<IRecipeHandler> handlers = entry.getValue();
+            String type = entry.getKey();
+            List<Map<String, Object>> machines = foldMachines(type, handlers);
+            Map<String, Object> group = new LinkedHashMap<>();
+            group.put(
+                "category",
+                handlers.get(0)
+                    .getRecipeName());
+            group.put("type", type);
+            group.put("machines", machines.subList(0, Math.min(PREVIEW_MACHINES, machines.size())));
+            group.put("machineTotal", machines.size());
+            group.put("recipes", recipesOf(handlers, 0, limitPerGroup));
+            group.put("recipeTotal", totalRecipes(handlers));
+            result.add(group);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("target", target);
+        out.put("groups", result);
+        out.put("truncated", groups.size() > limitGroups);
+        return out;
+    }
+
+    /**
+     * 细查：锁定一个类型，返回全部机器与分页配方。
+     *
+     * @param target 目标 id。
+     * @param groups 分组。
+     * @param type   锁定的类型。
+     * @param offset 起始下标。
+     * @param limit  返回条数。
+     * @return 结果。
+     */
+    private static Map<String, Object> detail(String target, Map<String, List<IRecipeHandler>> groups, String type,
+        int offset, int limit) {
+        List<IRecipeHandler> handlers = groups.get(type);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("target", target);
+        if (handlers == null) {
+            out.put("type", type);
+            out.put("machines", new ArrayList<>());
+            out.put("machineTotal", 0);
+            out.put("recipes", new ArrayList<>());
+            out.put("recipeTotal", 0);
+            out.put("offset", offset);
+            return out;
+        }
+        List<Map<String, Object>> machines = foldMachines(type, handlers);
+        int total = totalRecipes(handlers);
+        int from = Math.min(offset, total);
+        List<Map<String, Object>> recipes = recipesOf(handlers, from, limit);
+        out.put(
+            "category",
+            handlers.get(0)
+                .getRecipeName());
+        out.put("type", type);
+        out.put("machines", machines);
+        out.put("machineTotal", machines.size());
+        out.put("recipes", recipes);
+        out.put("recipeTotal", total);
+        out.put("offset", from);
+        int next = from + recipes.size();
+        if (next < total) out.put("nextOffset", next);
+        return out;
+    }
+
+    /**
+     * 折叠某类型的机器列表。
+     *
+     * @param type     类型 id。
+     * @param handlers 该类型的处理器。
+     * @return 机器列表。
+     */
+    private static List<Map<String, Object>> foldMachines(String type, List<IRecipeHandler> handlers) {
+        List<PositionedStack> catalysts = RecipeCatalysts.getRecipeCatalysts(handlers.get(0));
+        return MachineFolding.fold(type, catalysts);
+    }
+
+    /**
+     * 跨处理器合并分页。
+     *
+     * @param handlers 处理器列表。
+     * @param from     起始下标。
+     * @param count    返回条数。
+     * @return 配方列表。
+     */
+    private static List<Map<String, Object>> recipesOf(List<IRecipeHandler> handlers, int from, int count) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (count <= 0) return result;
+        int cursor = 0;
+        for (IRecipeHandler handler : handlers) {
+            int size = Math.max(0, handler.numRecipes());
+            for (int index = 0; index < size; index++, cursor++) {
+                if (cursor < from) continue;
+                if (result.size() >= count) return result;
+                result.add(RecipeCodec.encode(handler, index));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 统计一个类型下的配方总数。
+     *
+     * @param handlers 处理器列表。
+     * @return 总数。
+     */
+    private static int totalRecipes(List<IRecipeHandler> handlers) {
+        int total = 0;
+        for (IRecipeHandler handler : handlers) {
+            total += Math.max(0, handler.numRecipes());
+        }
+        return total;
+    }
+
+    /**
+     * 夹取整数参数。
+     *
+     * @param value    原值。
+     * @param min      下界。
+     * @param max      上界。
+     * @param fallback 缺省值。
+     * @return 夹取后的值。
+     */
+    private static int clamp(int value, int min, int max, int fallback) {
+        if (value <= 0) return fallback;
+        return Math.min(max, Math.max(min, value));
+    }
+}

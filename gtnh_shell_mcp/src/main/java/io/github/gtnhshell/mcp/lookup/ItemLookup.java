@@ -1,0 +1,113 @@
+package io.github.gtnhshell.mcp.lookup;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.item.ItemStack;
+
+import codechicken.nei.ItemList;
+import codechicken.nei.SearchField;
+import codechicken.nei.SearchTokenParser.ISearchParserProvider;
+import codechicken.nei.SearchTokenParser.SearchMode;
+import codechicken.nei.api.ItemFilter;
+import io.github.gtnhshell.mcp.protocol.ToolExecutionException;
+
+/**
+ * 物品与流体库检索：直接借 NEI 的搜索解析器，因此玩家能搜到的语法这里都能用。
+ *
+ * <p>
+ * 查询语法（NEI 惯例）：普通文本、通配 ? 与 *、r/正则/（扩展模式）、@模组名、$矿词、#tooltip、&标识。
+ * 装了 NotEnoughCharacters 时拼音自动生效，本类不需要任何拼音代码。
+ * </p>
+ */
+public final class ItemLookup {
+
+    /** 单次最多返回条数。 */
+    public static final int MAX_LIMIT = 50;
+
+    /** 默认返回条数。 */
+    public static final int DEFAULT_LIMIT = 20;
+
+    /** 工具类不实例化。 */
+    private ItemLookup() {}
+
+    /**
+     * 取查询词对应的过滤器。
+     *
+     * <p>
+     * NEI 的搜索模式分 ALWAYS 与 PREFIX 两种：PREFIX 模式下前缀由解析器自己剥，
+     * ALWAYS 模式下前缀字符不在 getPrefixes() 里，整串会被当普通文本——GTNH 默认就把
+     * 矿词、tooltip、标识设成 ALWAYS，于是 $ # &amp; 三个前缀在游戏里其实打不出来效果。
+     * 这里对 ALWAYS 前缀做一次直通：剥掉前缀，只交给该 provider，语义与玩家直觉一致。
+     * </p>
+     *
+     * @param query 原始查询词。
+     * @return 过滤器。
+     */
+    private static ItemFilter filterFor(String query) {
+        if (query.length() > 1) {
+            char first = query.charAt(0);
+            String rest = query.substring(1)
+                .trim();
+            if (!rest.isEmpty()) {
+                for (ISearchParserProvider provider : SearchField.searchParser.getProviders()) {
+                    if (provider.getPrefix() == first && provider.getSearchMode() == SearchMode.ALWAYS) {
+                        return provider.getFilter(rest);
+                    }
+                }
+            }
+        }
+        return SearchField.searchParser.getFilter(query);
+    }
+
+    /**
+     * 执行一次检索。
+     *
+     * @param rawQuery 搜索词。
+     * @param offset   起始下标。
+     * @param limit    返回条数上限。
+     * @return 分页结果。
+     * @throws ToolExecutionException 物品表未就绪或查询词非法。
+     */
+    public static Map<String, Object> find(String rawQuery, int offset, int limit) throws ToolExecutionException {
+        LookupRequest request = LookupRequest.parse(rawQuery, offset, limit);
+        if (!ItemList.loadFinished) {
+            throw new ToolExecutionException("not_ready", "The item list is still loading; retry shortly.");
+        }
+        ItemFilter filter = filterFor(request.query);
+        List<ItemStack> hits = new ArrayList<>();
+        for (ItemStack stack : ItemList.items) {
+            if (stack == null || stack.getItem() == null) continue;
+            try {
+                if (filter.matches(stack)) hits.add(stack);
+            } catch (RuntimeException failure) {
+                // 单个物品匹配失败不影响整轮检索。
+            }
+        }
+        hits.sort(Comparator.comparing(StackCodec::keyOf));
+        List<ItemStack> unique = new ArrayList<>(hits.size());
+        String lastKey = null;
+        for (ItemStack stack : hits) {
+            String key = StackCodec.keyOf(stack);
+            if (key.equals(lastKey)) continue;
+            lastKey = key;
+            unique.add(stack);
+        }
+        Paging paging = Paging.of(unique.size(), request.offset, request.limit);
+        List<Map<String, Object>> items = new ArrayList<>(paging.size());
+        for (int index = paging.from; index < paging.to; index++) {
+            items.add(StackCodec.describe(unique.get(index)));
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("query", request.query);
+        result.put("total", unique.size());
+        result.put("offset", paging.from);
+        result.put("limit", request.limit);
+        if (paging.nextOffset != null) result.put("nextOffset", paging.nextOffset);
+        result.put("items", items);
+        return result;
+    }
+}
