@@ -28,6 +28,9 @@ public class McpMod {
         LOG.info("gtnh_shell_mcp 空骨架启动。");
         if (event.getSide() == Side.CLIENT) {
             io.github.gtnhshell.mcp.dev.TestWorldJoiner.init();
+            io.github.gtnhshell.mcp.dev.RecipeQueryProbe.init();
+            io.github.gtnhshell.mcp.dev.ResourceGameTests.init();
+            io.github.gtnhshell.mcp.dev.CatalystProbe.init();
         }
         try {
             config = LocalConfig.load(
@@ -54,8 +57,8 @@ public class McpMod {
             Runtime.getRuntime()
                 .addShutdownHook(new Thread(endpoint::stop, "gtnhshell-mcp-shutdown"));
             LOG.info("GTNH Shell MCP read-only endpoint: {}", endpoint.getEndpointUrl());
-        } catch (Exception error) {
-            LOG.error("GTNH Shell MCP disabled: cannot start endpoint: {}", error.getMessage());
+        } catch (Throwable error) {
+            LOG.error("GTNH Shell MCP disabled: cannot start endpoint", error);
         }
     }
 }

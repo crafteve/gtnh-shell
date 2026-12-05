@@ -1,0 +1,3 @@
+# 同上：给 shadow 重定位后的 JsonSchemaValidatorSupplier 补映射，
+# 否则工具入参校验拿不到校验器。
+io.github.gtnhshell.mcp.shadow.io.modelcontextprotocol.json.schema.jackson3.JacksonJsonSchemaValidatorSupplier

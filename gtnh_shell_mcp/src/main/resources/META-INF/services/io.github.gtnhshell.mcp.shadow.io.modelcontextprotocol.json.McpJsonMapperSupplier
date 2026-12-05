@@ -1,0 +1,5 @@
+# shadow 打包后 SDK 类被重定位到 io.github.gtnhshell.mcp.shadow 前缀，
+# 但 shadow 不会重写 META-INF/services 的文件名与内容，导致 SDK 的 ServiceLoader
+# 找不到 McpJsonMapperSupplier 而抛 ServiceConfigurationError（端点静默不启动）。
+# 这里显式补一份重定位后的映射，名字必须与重定位前缀保持一致。
+io.github.gtnhshell.mcp.shadow.io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapperSupplier

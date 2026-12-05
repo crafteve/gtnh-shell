@@ -3,7 +3,7 @@ package io.github.gtnhshell.mcp.dev;
 import java.io.File;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.gui.GuiScreen;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -60,8 +60,17 @@ public final class TestWorldJoiner {
         /** 目标存档目录名。 */
         private final String world;
 
+        /** 界面连续稳定多少个 tick 才认为加载结束，5 秒左右。 */
+        private static final int STABLE_TICKS = 100;
+
         /** 只尝试一次，失败也不重试，避免在主线程里反复触发。 */
         private boolean attempted;
+
+        /** 上一 tick 的界面类名，用来判断界面是否还在切换。 */
+        private String lastScreen;
+
+        /** 当前界面连续稳定的 tick 数。 */
+        private int stableTicks;
 
         /**
          * 构造监听器。
@@ -83,7 +92,25 @@ public final class TestWorldJoiner {
                 return;
             }
             Minecraft minecraft = Minecraft.getMinecraft();
-            if (minecraft == null || minecraft.theWorld != null || !(minecraft.currentScreen instanceof GuiMainMenu)) {
+            if (minecraft == null || minecraft.theWorld != null) {
+                return;
+            }
+            // 不用 instanceof GuiMainMenu 判主菜单：GTNH 整合包用 custommainmenu 换掉了主菜单类，
+            // 那个判断在真实整合包里永远不成立，会一直停在主菜单。改为「界面连续稳定一段时间」。
+            GuiScreen screen = minecraft.currentScreen;
+            if (screen == null) {
+                lastScreen = null;
+                stableTicks = 0;
+                return;
+            }
+            String screenName = screen.getClass()
+                .getName();
+            if (!screenName.equals(lastScreen)) {
+                lastScreen = screenName;
+                stableTicks = 0;
+                return;
+            }
+            if (++stableTicks < STABLE_TICKS) {
                 return;
             }
             File save = new File(minecraft.mcDataDir, "saves/" + world);
