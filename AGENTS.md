@@ -30,8 +30,9 @@ gtnh-shell/                        ← 聚合根（只传话，不放模组逻�
 │   ├─ src/main/java               ← 游戏代码（NEI 查询、MCP 端口以后落这里）
 │   ├─ src/main/resources          ← mcmod.info
 │   └─ settings / props / build / deps  ← 与内核对称，各自独立一套
+├─ docs/                           ← 结论文档（NN-标题编号，定稿的经验与结论，可当依据）
 ├─ docs/spec/                      ← 两家唯一共识（身份写法 + 用例数据，两家测试各跑一遍）
-├─ docs/草稿纸/                    ← 讨论笔记（NN-标题编号，只记结论不写实现，不当约束）
+├─ docs/草稿纸/                    ← 过程讨论（NN-标题编号，未定稿，不当约束）
 ├─ gradle/ + gradlew               ← 全仓共用一套 wrapper
 └─ .tmp/                            ← 临时区（参考拷贝只读，验证草稿），可删可重建，不提交
 ```
@@ -55,10 +56,13 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-25.0.4.1"
 | 全部测试 | `.\gradlew --no-daemon testAll` |
 | 修格式 | `.\gradlew --no-daemon :gtnh_shell_kernel:spotlessApply` |
 | KM 一键联调 | `.\tool\test-km.ps1`（`-KeepUp` 留服不杀） |
+| 整合包一键测试 | `.\tool\test-pack.ps1 -Case -World TEST`（`-SkipBuild` 只换 jar 不构建，`-KeepUp` 留服） |
 
 `build` 自带 spotless + checkstyle；格式挂了用 `spotlessApply` 修，别手改规则。每家也能用根的 wrapper 在自己目录里单独构建。
 
 本地起服一律走 `tool/` 脚本，不要手拼 `runClient17` 长命令（`-I`、`-x`、`--no-configuration-cache`、`-PtestWorld` 缺一个就起不来）。`tool/local-jdk17.init.gradle` 只在命令行用 `-I` 显式引用。
+
+测 MCP 新工具时，游戏重启后 dsh 的工具表不会自己刷新（无状态 HTTP 不感知服务器重启）。改 profile 的 `cordis.patch.yml` 里 `mcp-gtnhshell` 条目任一字段、再改回原值，触发 reconcile 后 mcp-client 会重连并重新 `tools/list`，新工具立刻可用，不必重启 dsh 宿主。
 
 ## 惯例
 
@@ -72,7 +76,8 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-25.0.4.1"
 ## 文档地图
 
 - `docs/spec/` —— 有约束力的契约。改它要在计划里单列并获批。
-- `docs/草稿纸/` —— 背景讨论，编号 `NN-标题`。不许当约束引用。
+- `docs/` 根 —— 结论文档，编号 `NN-标题`。定稿的经验、踩过的坑、可复用的配方，能当依据引用。
+- `docs/草稿纸/` —— 过程讨论与未定稿的想法。不许当约束引用；定稿后结论迁到 `docs/` 根。
 - 本文件是唯一约束源。计划落盘进仓库并提交，不只停在对话里。
 
 ## 代码规范
@@ -97,7 +102,8 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-25.0.4.1"
 ## 文档规范
 
 - 本文件是唯一约束源；改它要在计划里单列并获批，计划外不动。
-- `docs/草稿纸/`：文件名 `NN-标题`（号不复用），开头三行状态/日期/一句话目标；条目只记结论，并标来源（用户已确认/想法待确认/Agent建议/已推翻）；定稿改状态，不覆盖旧稿。
+- `docs/` 根：结论文档，文件名 `NN-标题`（号不复用），开头三行状态/日期/一句话目标；只写已定稿的结论与可复用的经验（命令配方、踩过的坑、判定标准），能当依据引用；实现细节仍进代码注释。
+- `docs/草稿纸/`：过程讨论与未定稿的想法，同样 `NN-标题` 命名；条目标来源（用户已确认/想法待确认/Agent建议/已推翻）。定稿后结论迁到 `docs/` 根，草稿原样保留、不覆盖不删除。
 - `docs/spec/` 是契约：改契约先补用例，两家测试同跑。
 - CHANGELOG 共用一本、两家各一节；每条 `[YYYY-MM-DD HH:mm] 一句话`，新条插节首。
 - 实现细节进代码注释与对应文档，不进本文件。
