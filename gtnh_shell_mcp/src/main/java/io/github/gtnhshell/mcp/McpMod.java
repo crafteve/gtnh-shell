@@ -3,12 +3,10 @@ package io.github.gtnhshell.mcp;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLLoadCompleteEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.relauncher.Side;
-import io.github.gtnhshell.mcp.game.GameBridge;
 import io.github.gtnhshell.mcp.protocol.McpEndpoint;
 
 /** 空骨架：只为跑通构建，NEI/MCP 依赖以后单文件搬。 */
@@ -24,9 +22,6 @@ public class McpMod {
 
     /** MCP 端点。 */
     private McpEndpoint endpoint;
-
-    /** 游戏桥。 */
-    private final GameBridge bridge = new GameBridge();
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
@@ -44,7 +39,7 @@ public class McpMod {
     }
 
     /**
-     * 加载完成事件：启动只读端点并注册游戏桥。
+     * 加载完成事件：启动验证用端点，不碰游戏。
      *
      * @param event 加载完成事件。
      */
@@ -54,16 +49,10 @@ public class McpMod {
             return;
         }
         try {
-            endpoint = new McpEndpoint(config.port, config.token, ToolCatalog.tools(), bridge::execute);
+            endpoint = new McpEndpoint(config.port, config.token, ToolCatalog.tools(), ToolCatalog.executor());
             endpoint.start();
-            FMLCommonHandler.instance()
-                .bus()
-                .register(bridge);
             Runtime.getRuntime()
-                .addShutdownHook(new Thread(() -> {
-                    endpoint.stop();
-                    bridge.close();
-                }, "gtnhshell-mcp-shutdown"));
+                .addShutdownHook(new Thread(endpoint::stop, "gtnhshell-mcp-shutdown"));
             LOG.info("GTNH Shell MCP read-only endpoint: {}", endpoint.getEndpointUrl());
         } catch (Exception error) {
             LOG.error("GTNH Shell MCP disabled: cannot start endpoint: {}", error.getMessage());
