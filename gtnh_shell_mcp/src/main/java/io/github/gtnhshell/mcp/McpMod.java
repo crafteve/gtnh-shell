@@ -31,6 +31,7 @@ public class McpMod {
             io.github.gtnhshell.mcp.dev.RecipeQueryProbe.init();
             io.github.gtnhshell.mcp.dev.ResourceGameTests.init();
             io.github.gtnhshell.mcp.dev.CatalystProbe.init();
+            io.github.gtnhshell.mcp.dev.SpecialItemsProbe.init();
         }
         try {
             config = LocalConfig.load(

@@ -38,7 +38,8 @@ param(
   [int]$TimeoutSeconds = 900,
   [switch]$KeepUp,
   [switch]$SkipBuild,
-  [switch]$Case
+  [switch]$Case,
+  [switch]$Probe
 )
 
 $ErrorActionPreference = 'Stop'
@@ -128,6 +129,7 @@ $classpath = $tpl.Classpath | ForEach-Object { $_ -replace '\{\{INSTANCE\}\}', $
 $jvmArgs = New-Object System.Collections.Generic.List[string]
 $tpl.JvmArgs | ForEach-Object { $jvmArgs.Add($_) }
 if ($Case) { $jvmArgs.Add('-Dgtnhshell.gametest=1') }
+if ($Probe) { $jvmArgs.Add('-Dgtnhshell.specialProbe=1') }
 if ($World) { $jvmArgs.Add(('-Dgtnhshell.testWorld=' + $World)) }
 
 $gameArgs = @(
