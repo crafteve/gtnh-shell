@@ -1,9 +1,12 @@
 package io.github.gtnhshell.mcp.lookup;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.item.ItemStack;
 
@@ -48,6 +51,20 @@ public final class RecipeLookup {
     /** 粗查每类预览的机器数。 */
     private static final int PREVIEW_MACHINES = 2;
 
+    /**
+     * 有结构但对 AI 毫无价值的配方类型：铺量极大、信息密度极低。
+     *
+     * <p>
+     * AEFacadeCrafting 是 AE2 伪装板，每个方块乘每种线缆各一条，NEI 里有两千多页；
+     * tic_part_extruding 是匠魂部件压模，同理有八千多页。这两类一律不返回。
+     * </p>
+     */
+    private static final Set<String> BLOCKED_TYPES = new HashSet<>(
+        Arrays.asList("AEFacadeCrafting", "gt.recipe.category.tic_part_extruding"));
+
+    /** 判断图形类型时每类最多抽样几条配方。 */
+    private static final int GRAPHIC_PROBE = 3;
+
     /** 工具类不实例化。 */
     private RecipeLookup() {}
 
@@ -77,16 +94,21 @@ public final class RecipeLookup {
             empty.put("groups", new ArrayList<>());
             return empty;
         }
-        Map<String, List<IRecipeHandler>> groups = groupByType(handlers);
+        int[] skipped = new int[1];
+        Map<String, List<IRecipeHandler>> groups = filterUseless(groupByType(handlers), skipped);
         String lockType = type == null ? "" : type.trim();
+        Map<String, Object> out;
         if (lockType.isEmpty()) {
-            return summary(
+            out = summary(
                 rawTarget,
                 groups,
                 clamp(limitGroups, 1, MAX_GROUPS, DEFAULT_GROUPS),
                 clamp(limitPerGroup, 1, MAX_PER_GROUP, DEFAULT_PER_GROUP));
+        } else {
+            out = detail(rawTarget, groups, lockType, Math.max(0, offset), clamp(limit, 1, MAX_LIMIT, DEFAULT_LIMIT));
         }
-        return detail(rawTarget, groups, lockType, Math.max(0, offset), clamp(limit, 1, MAX_LIMIT, DEFAULT_LIMIT));
+        if (skipped[0] > 0) out.put("skipped", skipped[0]);
+        return out;
     }
 
     /**
@@ -108,6 +130,70 @@ public final class RecipeLookup {
             }
         }
         return handlers;
+    }
+
+    /**
+     * 丢掉对 AI 没用的类型：铺量黑名单，以及输入输出全空的纯图形类型。
+     *
+     * <p>
+     * 图形判定按抽样做：一个类型里只要有一条配方带输入或输出，就认为它有结构。
+     * 这样不依赖维护一份易变的类型名单，GTNH 更新或者换了样本也不会漏。
+     * </p>
+     *
+     * @param groups  按类型分好的处理器。
+     * @param skipped 被丢弃的类型数（长度 1 的计数数组）。
+     * @return 过滤后的分组。
+     */
+    private static Map<String, List<IRecipeHandler>> filterUseless(Map<String, List<IRecipeHandler>> groups,
+        int[] skipped) {
+        Map<String, List<IRecipeHandler>> kept = new LinkedHashMap<>();
+        for (Map.Entry<String, List<IRecipeHandler>> entry : groups.entrySet()) {
+            if (BLOCKED_TYPES.contains(entry.getKey()) || isGraphic(entry.getValue())) {
+                skipped[0]++;
+                continue;
+            }
+            kept.put(entry.getKey(), entry.getValue());
+        }
+        return kept;
+    }
+
+    /**
+     * 判断一个类型是不是纯图形（抽样看有没有任何一条配方带输入或输出）。
+     *
+     * @param handlers 同类型的处理器。
+     * @return 全是空槽位返回 true。
+     */
+    private static boolean isGraphic(List<IRecipeHandler> handlers) {
+        int probed = 0;
+        boolean sawAnyRecipe = false;
+        for (IRecipeHandler handler : handlers) {
+            int total;
+            try {
+                total = handler.numRecipes();
+            } catch (RuntimeException failure) {
+                continue;
+            }
+            for (int index = 0; index < Math.min(total, GRAPHIC_PROBE); index++) {
+                sawAnyRecipe = true;
+                probed++;
+                Map<String, Object> recipe = RecipeCodec.encode(handler, index);
+                boolean emptyIn = isEmpty(recipe.get("in"));
+                boolean emptyOut = isEmpty(recipe.get("out"));
+                if (!emptyIn || !emptyOut) return false;
+            }
+            if (probed >= GRAPHIC_PROBE) break;
+        }
+        return sawAnyRecipe;
+    }
+
+    /**
+     * 判断列表为空或缺失。
+     *
+     * @param value 待判断的对象。
+     * @return 为空返回 true。
+     */
+    private static boolean isEmpty(Object value) {
+        return !(value instanceof List<?>list) || list.isEmpty();
     }
 
     /**

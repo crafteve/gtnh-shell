@@ -77,6 +77,25 @@ final class GtRecipeView {
     /** 不消耗输入（催化剂）的 id:meta 集合。 */
     final Set<String> nonConsumed;
 
+    /** 特殊条件物品，GT 用 mSpecialItems 表示，超净间与低重力都走这里。 */
+    final ItemStack specialItem;
+
+    /**
+     * 特殊数值需求，GT 用 mSpecialValue 表示。
+     *
+     * <p>
+     * 语义是分段的：-100 低重力、-200 超净间、-201 装配线扫描、-300 超净间加低重力、-400 已废弃；
+     * 正数才是热量（工业高炉），由 HeatingCoilSpecialValueFormatter 显示成「需要 XXX K」。
+     * </p>
+     */
+    final int specialValue;
+
+    /** 全局是否启用超净间（GTProxy.mEnableCleanroom），关闭时 GT 不显示超净间提示。 */
+    final boolean cleanroomEnabled;
+
+    /** 全局是否启用低重力（GTProxy.mLowGravProcessing）。 */
+    final boolean lowGravityEnabled;
+
     /**
      * 构造视图。
      *
@@ -94,10 +113,13 @@ final class GtRecipeView {
      * @param fluidInputChances  输入流体概率。
      * @param fluidOutputChances 输出流体概率。
      * @param nonConsumed        不消耗输入集合。
+     * @param specialItem        特殊条件物品。
+     * @param specialValue       特殊数值需求。
      */
     private GtRecipeView(Object recipe, int eu, int ticks, int amp, String[] tips, ItemStack[] inputs,
         ItemStack[] outputs, FluidStack[] fluidInputs, FluidStack[] fluidOutputs, int[] inputChances,
-        int[] outputChances, int[] fluidInputChances, int[] fluidOutputChances, Set<String> nonConsumed) {
+        int[] outputChances, int[] fluidInputChances, int[] fluidOutputChances, Set<String> nonConsumed,
+        ItemStack specialItem, int specialValue, boolean cleanroomEnabled, boolean lowGravityEnabled) {
         this.recipe = recipe;
         this.eu = eu;
         this.ticks = ticks;
@@ -112,6 +134,10 @@ final class GtRecipeView {
         this.fluidInputChances = fluidInputChances;
         this.fluidOutputChances = fluidOutputChances;
         this.nonConsumed = nonConsumed;
+        this.specialItem = specialItem;
+        this.specialValue = specialValue;
+        this.cleanroomEnabled = cleanroomEnabled;
+        this.lowGravityEnabled = lowGravityEnabled;
     }
 
     /**
@@ -152,6 +178,11 @@ final class GtRecipeView {
             }
             Object tipsValue = invoke(recipe, "getNeiDesc");
             String[] tips = tipsValue instanceof String[]array ? array : null;
+            // 超净间与低重力不写在 neiDesc 里，而是塞进 mSpecialItems 当特殊槽位，NEI 用文字渲染。
+            Object specialRaw = value(recipe, "mSpecialItems");
+            ItemStack specialItem = specialRaw instanceof ItemStack stack && stack.getItem() != null ? stack : null;
+            // mSpecialValue 是分段语义：负数表示特殊条件（超净间/低重力/装配线扫描），正数才是热量。
+            int specialValue = number(value(recipe, "mSpecialValue"));
             return new GtRecipeView(
                 recipe,
                 number(value(recipe, "mEUt")),
@@ -166,9 +197,38 @@ final class GtRecipeView {
                 (int[]) value(recipe, "mOutputChances"),
                 (int[]) value(recipe, "mFluidInputChances"),
                 (int[]) value(recipe, "mFluidOutputChances"),
-                nonConsumed);
+                nonConsumed,
+                specialItem,
+                specialValue,
+                proxyFlag("mEnableCleanroom"),
+                proxyFlag("mLowGravProcessing"));
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
+        }
+    }
+
+    /**
+     * 读 GTProxy 上的布尔开关。
+     *
+     * <p>
+     * 这两个字段是实例字段、挂在 gregtech.GTMod.proxy 上，不是静态字段；
+     * 先取静态 proxy 再读实例字段，读不到按关闭处理。
+     * </p>
+     *
+     * @param fieldName 字段名。
+     * @return 字段值；读不到返回 false。
+     */
+    private static boolean proxyFlag(String fieldName) {
+        try {
+            Class<?> gtMod = Class.forName("gregtech.GTMod", false, GtRecipeView.class.getClassLoader());
+            Object proxy = gtMod.getField("proxy")
+                .get(null);
+            if (proxy == null) return false;
+            Field field = proxy.getClass()
+                .getField(fieldName);
+            return field.getBoolean(proxy);
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            return false;
         }
     }
 

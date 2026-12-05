@@ -243,8 +243,50 @@ final class RecipeCodec {
         if (gt.ticks != 0) meta.put("ticks", gt.ticks);
         if (gt.amp > 0) meta.put("amp", gt.amp);
         List<String> tips = tips(gt.tips);
+        // 超净间/低重力这类条件不在 neiDesc 里，是 mSpecialItems 特殊槽位，补成文字。
+        if (gt.specialItem != null && tips.size() < MAX_TIPS) {
+            String special = gt.specialItem.getDisplayName();
+            if (special != null && !special.trim()
+                .isEmpty()) {
+                tips.add(special.trim());
+            }
+        }
+        // mSpecialValue 分段：负数表示特殊条件，正数表示热量（工业高炉）。
+        String condition = specialCondition(gt);
+        if (condition != null && tips.size() < MAX_TIPS) {
+            tips.add(condition);
+        }
         if (!tips.isEmpty()) meta.put("tips", tips);
         return meta;
+    }
+
+    /**
+     * 把 GT 的 mSpecialValue 翻译成人类可读的条件文字。
+     *
+     * <p>
+     * 取值与 GT 的 DefaultSpecialValueFormatter 保持一致：-100 低重力、-200 超净间、
+     * -201 装配线扫描、-300 超净间加低重力、-400 已废弃；正数才是热量需求。
+     * 超净间与低重力的开关由 GTProxy 决定，关掉时 GT 自己不显示提示，这里也不显示。
+     * </p>
+     *
+     * @param gt GT 视图。
+     * @return 条件文字；没有条件返回 null。
+     */
+    private static String specialCondition(GtRecipeView gt) {
+        switch (gt.specialValue) {
+            case -100:
+                return gt.lowGravityEnabled ? "需要低重力" : null;
+            case -200:
+                return gt.cleanroomEnabled ? "需要超净间" : null;
+            case -201:
+                return "需要装配线扫描";
+            case -300:
+                return gt.cleanroomEnabled ? "需要超净间与低重力" : null;
+            case -400:
+                return "已废弃配方";
+            default:
+                return gt.specialValue > 0 ? "需要热量 " + gt.specialValue + " K" : null;
+        }
     }
 
     /**

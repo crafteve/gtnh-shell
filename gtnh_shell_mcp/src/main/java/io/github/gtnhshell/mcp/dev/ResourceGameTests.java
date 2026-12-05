@@ -190,6 +190,34 @@ public final class ResourceGameTests {
                 assertAtLeast(1, result.get("recipeTotal"), "recipeTotal");
             });
             total++;
+            passed += check("usage_summary_iron", () -> {
+                Map<String, Object> result = RecipeLookup
+                    .find(RecipeDirection.USAGES, "item:minecraft:iron_ingot:0", null, 0, 20, 30, 5);
+                List<?> groups = (List<?>) result.get("groups");
+                assertAtLeast(10, groups.size(), "groups");
+                boolean sawCrafting = false;
+                for (Object entry : groups) {
+                    if (!(entry instanceof Map<?, ?>group)) continue;
+                    if (!"crafting".equals(group.get("type"))) continue;
+                    sawCrafting = true;
+                    List<?> recipes = (List<?>) group.get("recipes");
+                    if (recipes == null || recipes.isEmpty()) {
+                        throw new AssertionError("crafting usage should preview recipes");
+                    }
+                }
+                if (!sawCrafting) throw new AssertionError("crafting usage group missing");
+            });
+            total++;
+            passed += check("usage_detail_crafting", () -> {
+                Map<String, Object> result = RecipeLookup
+                    .find(RecipeDirection.USAGES, "item:minecraft:iron_ingot:0", "crafting", 0, 10, 30, 5);
+                assertAtLeast(1, result.get("recipeTotal"), "recipeTotal");
+                List<?> recipes = (List<?>) result.get("recipes");
+                if (recipes == null || recipes.isEmpty()) {
+                    throw new AssertionError("locked crafting should page recipes");
+                }
+            });
+            total++;
             LOG.info("[gt] RESULT {}/{}", passed, total);
         }
 
