@@ -16,6 +16,13 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-25.0.4.1'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
+Write-Output '[km] 0/4 清理残留服'
+for ($i = 0; $i -lt 3; $i++) {
+  $owner = (Get-NetTCPConnection -LocalPort 29711 -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess
+  if (-not $owner) { break }
+  Stop-Process -Id $owner -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 5
+}
 Write-Output '[km] 1/4 构建双模组'
 & "$Root\gradlew.bat" --no-daemon buildKernel buildMcp --max-workers=1
 if ($LASTEXITCODE -ne 0) { Write-Output '[km] 构建失败'; exit 1 }
