@@ -1,6 +1,7 @@
-// 桥只读：NEI/CCC 只进编译与开发运行环境，不随发布；AE2 只进开发运行环境供 runClient 联调。
+// MCP SDK：Java 17 写法，随发布打进 jar（改名防冲突），GTNHGradle 的影子打包负责。
 // 版本取自隔壁 ae2vf-1.7.10 docs/依赖基线.md（GTNH 2.9.0）：AE2 rv3-beta-1095-GTNH，NEI 2.8.171-GTNH，CCC 1.4.22。
 dependencies {
+    shadowImplementation("io.modelcontextprotocol.sdk:mcp:2.1.0")
     compileOnly("com.github.GTNewHorizons:NotEnoughItems:2.8.171-GTNH:dev")
     compileOnly("com.github.GTNewHorizons:CodeChickenCore:1.4.22:dev")
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:Applied-Energistics-2-Unofficial:rv3-beta-1095-GTNH:dev")
