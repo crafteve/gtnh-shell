@@ -1,12 +1,14 @@
 package io.github.gtnhshell.mcp;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
+import io.github.gtnhshell.mcp.bridge.KernelClient;
 import io.github.gtnhshell.mcp.lookup.ItemLookup;
 import io.github.gtnhshell.mcp.lookup.LookupQueue;
 import io.github.gtnhshell.mcp.lookup.RecipeDirection;
@@ -31,6 +33,12 @@ public final class ToolCatalog {
 
     /** 用途查询工具名。 */
     public static final String FIND_USAGES_TOOL = "find_usages";
+
+    /** 方块探读工具名。 */
+    public static final String PROBE_BLOCK_TOOL = "probe_block";
+
+    /** 控制台绑定表查询工具名。 */
+    public static final String LIST_BINDINGS_TOOL = "list_bindings";
 
     /** 检索等待上限，给 MCP 层 5 秒工具超时留余量。 */
     private static final long LOOKUP_TIMEOUT_MILLIS = 4000L;
@@ -101,6 +109,25 @@ public final class ToolCatalog {
                 "Query NEI usages (what this item is used for). Without type: one entry per recipe type, with preview "
                     + "machines and recipes. With type: full machine list plus a paginated recipe page. Read-only.",
                 schema(recipeProperties, Collections.singletonList("target"))));
+        Map<String, Object> probeProperties = new LinkedHashMap<>();
+        probeProperties.put("dim", boundedInteger("Dimension id.", -1, 1024));
+        probeProperties.put("x", boundedInteger("Block x coordinate.", -30_000_000, 30_000_000));
+        probeProperties.put("y", boundedInteger("Block y coordinate (0..255).", 0, 255));
+        probeProperties.put("z", boundedInteger("Block z coordinate.", -30_000_000, 30_000_000));
+        result.add(
+            new ToolDefinition(
+                PROBE_BLOCK_TOOL,
+                "Read one block through the kernel mod: block id, storage capability, slot roles, tanks, "
+                    + "GT machine semantics, ME bus markers, multiblock members. Read-only; single-player only; "
+                    + "does not work while the game is paused.",
+                schema(probeProperties, Arrays.asList("dim", "x", "y", "z"))));
+        Map<String, Object> bindingProperties = new LinkedHashMap<>();
+        bindingProperties.put("dim", boundedInteger("Dimension id.", -1, 1024));
+        result.add(
+            new ToolDefinition(
+                LIST_BINDINGS_TOOL,
+                "List loaded factory consoles and their bindings in one dimension. Read-only; single-player only.",
+                schema(bindingProperties, Collections.singletonList("dim"))));
         return result;
     }
 
@@ -122,6 +149,12 @@ public final class ToolCatalog {
             }
             if (FIND_USAGES_TOOL.equals(name)) {
                 return findRecipes(RecipeDirection.USAGES, arguments);
+            }
+            if (PROBE_BLOCK_TOOL.equals(name)) {
+                return probeBlock(arguments);
+            }
+            if (LIST_BINDINGS_TOOL.equals(name)) {
+                return listBindings(arguments);
             }
             throw new IllegalArgumentException("Unknown tool: " + name);
         };
@@ -263,5 +296,61 @@ public final class ToolCatalog {
         if (!required.isEmpty()) schema.put("required", required);
         schema.put("additionalProperties", false);
         return schema;
+    }
+
+    /**
+     * 经内核探读一个方块。
+     *
+     * <p>
+     * 传输层失败抛异常；世界层失败（维度/区块未加载、坐标越界）是正常结果，原样返回。
+     *
+     * @param arguments 入参。
+     * @return 探针结果。
+     * @throws Exception 桥不可用或内核异常。
+     */
+    private static Map<String, Object> probeBlock(Map<String, Object> arguments) throws Exception {
+        int dim = requireInt(arguments, "dim");
+        int x = requireInt(arguments, "x");
+        int y = requireInt(arguments, "y");
+        int z = requireInt(arguments, "z");
+        Map<String, Object> result = KernelClient.parse(KernelClient.probeBlock(dim, x, y, z));
+        Object code = result.get("code");
+        if (code instanceof String && KernelClient.isTransportCode((String) code)) {
+            throw new ToolExecutionException((String) code, "kernel bridge failed: " + code);
+        }
+        return result;
+    }
+
+    /**
+     * 经内核列出控制台与绑定。
+     *
+     * @param arguments 入参。
+     * @return 查询结果。
+     * @throws Exception 桥不可用。
+     */
+    private static Map<String, Object> listBindings(Map<String, Object> arguments) throws Exception {
+        int dim = requireInt(arguments, "dim");
+        Map<String, Object> result = KernelClient.parse(KernelClient.listBindings(dim));
+        Object code = result.get("code");
+        if (code instanceof String && KernelClient.isTransportCode((String) code)) {
+            throw new ToolExecutionException((String) code, "kernel bridge failed: " + code);
+        }
+        return result;
+    }
+
+    /**
+     * 读一个必需的整数参数。
+     *
+     * @param arguments 入参。
+     * @param key       参数名。
+     * @return 整数值。
+     * @throws ToolExecutionException 缺失或不是整数。
+     */
+    private static int requireInt(Map<String, Object> arguments, String key) throws ToolExecutionException {
+        Object raw = arguments.get(key);
+        if (!(raw instanceof Number)) {
+            throw new ToolExecutionException("bad_argument", key + " must be an integer.");
+        }
+        return ((Number) raw).intValue();
     }
 }
