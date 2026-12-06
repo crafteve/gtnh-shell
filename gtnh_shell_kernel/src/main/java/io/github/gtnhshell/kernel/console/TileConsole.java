@@ -179,6 +179,20 @@ public class TileConsole extends TileEntity {
         }
     }
 
+    /**
+     * 只在服务端登记令牌索引。
+     *
+     * <p>
+     * 单机时客户端与服务端跑在同一个 JVM 里，静态索引是两边共用的；若客户端也登记，
+     * 它会用同一个令牌把服务端的条目顶掉，之后所有改表动作都落到客户端那份副本上，
+     * 表现出来就是「绑定当时能看见，存档里永远是空的」。
+     */
+    private void registerIfServer() {
+        if (worldObj != null && !worldObj.isRemote) {
+            ConsoleRegistry.register(this);
+        }
+    }
+
     /** 表变了：落盘，并在服务端通知客户端重新下发描述包。 */
     private void changed() {
         markDirty();
