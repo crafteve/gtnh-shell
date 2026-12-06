@@ -117,6 +117,13 @@ public class TileConsole extends TileEntity {
     }
 
     @Override
+    public void onChunkUnload() {
+        // 区块卸载时原版只调 onChunkUnload，不会调 invalidate，这里必须自己注销。
+        ConsoleRegistry.unregister(this);
+        super.onChunkUnload();
+    }
+
+    @Override
     public void invalidate() {
         ConsoleRegistry.unregister(this);
         super.invalidate();

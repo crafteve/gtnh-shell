@@ -110,7 +110,7 @@ public final class WandBinder {
             say(player, "gtnh_shell_kernel.msg.noConsole");
             return;
         }
-        TileConsole console = ConsoleRegistry.find(paired.getString(KEY_CONSOLE_ID));
+        TileConsole console = liveConsole(world, paired, ConsoleRegistry.find(paired.getString(KEY_CONSOLE_ID)));
         if (console == null) {
             say(player, "gtnh_shell_kernel.msg.consoleMissing");
             return;
@@ -139,6 +139,28 @@ public final class WandBinder {
             return;
         }
         say(player, "gtnh_shell_kernel.msg.bound", name);
+    }
+
+    /**
+     * 确认索引里那个实例就是世界里现役的那一个。
+     *
+     * <p>
+     * 令牌索引只是缓存：区块卸载时原版调的是 onChunkUnload，若某条路径漏了注销，
+     * 索引里就会留下一个已经不属于世界的旧对象，改在它身上的数据永远进不了存档。
+     * 所以拿到实例后按坐标再问世界一次，只有拿到同一个对象才继续。
+     *
+     * @param world  当前世界
+     * @param paired 杖上存的配对信息
+     * @param found  索引查到的实例，可为 null
+     * @return 世界里现役的那个控制台；对不上时为 null
+     */
+    private static TileConsole liveConsole(World world, NBTTagCompound paired, TileConsole found) {
+        if (found == null || found.getWorldObj() != world) {
+            return null;
+        }
+        TileEntity tile = world
+            .getTileEntity(paired.getInteger(KEY_X), paired.getInteger(KEY_Y), paired.getInteger(KEY_Z));
+        return tile == found ? found : null;
     }
 
     /** 服务端改了手持物品的 NBT，要显式推一次，否则客户端看到的还是旧的那份。 */
