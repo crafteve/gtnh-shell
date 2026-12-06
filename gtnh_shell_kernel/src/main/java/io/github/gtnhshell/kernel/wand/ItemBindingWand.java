@@ -68,9 +68,11 @@ public class ItemBindingWand extends Item {
     @Override
     public boolean onItemUseFirst(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side,
         float hitX, float hitY, float hitZ) {
-        if (!world.isRemote) {
-            WandBinder.act(stack, player, world, x, y, z);
+        if (world.isRemote) {
+            // 客户端返回 true 会让原版跳过 C08 发包，服务端就永远收不到这次右键，所以这里必须放行。
+            return false;
         }
+        WandBinder.act(stack, player, world, x, y, z);
         return true;
     }
 

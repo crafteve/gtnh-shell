@@ -2,14 +2,20 @@ package io.github.gtnhshell.kernel.probe;
 
 import net.minecraft.inventory.IInventory;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.MetaPipeEntity;
 import gregtech.api.metatileentity.implementations.MTEHatch;
 
 /**
  * 方块能力判定：只回答「这个方块能不能当端点」。
+ *
+ * <p>
+ * 端点的意思是「能装东西的地方」：物品槽位或流体罐至少要有一个真实容量。
+ * 导线、管道、线缆这类只有形状没有容量的方块，即使有方块实体也不算端点。
  *
  * <p>
  * 绑定杖在把目标写进表之前问这里；以后方块探针也会复用同一套口径，避免两处判定不一致。
@@ -45,13 +51,23 @@ public final class BlockFacts {
     }
 
     /**
-     * 是否自带物品或流体存储能力。
+     * 是否是导线、管道、线缆这一类只有形状的 GT 方块。
      *
      * @param tile 方块实体
-     * @return 有存储能力时为 true
+     * @return 是管道族时为 true
+     */
+    public static boolean isPipe(TileEntity tile) {
+        return metaOf(tile) instanceof MetaPipeEntity;
+    }
+
+    /**
+     * 是否有真实的物品或流体容量。
+     *
+     * @param tile 方块实体
+     * @return 至少有一个容量大于零的槽位或罐时为 true
      */
     public static boolean hasStorage(TileEntity tile) {
-        return tile instanceof IInventory || tile instanceof IFluidHandler;
+        return itemRoom(tile) > 0 || fluidCapacity(tile) > 0;
     }
 
     /**
@@ -59,6 +75,7 @@ public final class BlockFacts {
      *
      * <p>
      * 控制台自己没有物品与流体槽位，会在这里被自然拒掉，不需要为它写特判。
+     * 导线、管道、线缆明确排除；GT 的机器与多方块控制器本身没有槽位也算端点，因为它们靠舱室装东西。
      *
      * @param tile 方块实体，可为 null
      * @return 可作为端点时为 true
@@ -67,9 +84,43 @@ public final class BlockFacts {
         if (tile == null) {
             return false;
         }
-        if (isHatch(tile)) {
+        if (isPipe(tile) || isHatch(tile)) {
             return false;
         }
-        return hasStorage(tile) || metaOf(tile) != null;
+        return metaOf(tile) != null || hasStorage(tile);
+    }
+
+    /** 物品槽位数，取不到算零。 */
+    private static int itemRoom(TileEntity tile) {
+        if (!(tile instanceof IInventory)) {
+            return 0;
+        }
+        try {
+            return ((IInventory) tile).getSizeInventory();
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /** 所有流体罐的总容量，取不到算零。 */
+    private static int fluidCapacity(TileEntity tile) {
+        if (!(tile instanceof IFluidHandler)) {
+            return 0;
+        }
+        try {
+            FluidTankInfo[] tanks = ((IFluidHandler) tile).getTankInfo(null);
+            if (tanks == null) {
+                return 0;
+            }
+            int total = 0;
+            for (FluidTankInfo tank : tanks) {
+                if (tank != null) {
+                    total += tank.capacity;
+                }
+            }
+            return total;
+        } catch (RuntimeException e) {
+            return 0;
+        }
     }
 }

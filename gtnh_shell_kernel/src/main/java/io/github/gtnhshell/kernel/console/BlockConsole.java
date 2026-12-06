@@ -9,6 +9,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 
 import io.github.gtnhshell.kernel.KernelMod;
+import io.github.gtnhshell.kernel.wand.ItemBindingWand;
 
 /**
  * 控制台方块：工厂里唯一的管理节点。
@@ -64,6 +65,11 @@ public class BlockConsole extends Block implements ITileEntityProvider {
     @Override
     public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player, int side, float hitX,
         float hitY, float hitZ) {
+        if (player.getHeldItem() != null && player.getHeldItem()
+            .getItem() instanceof ItemBindingWand) {
+            // 杖已经在 onItemUseFirst 里处理，客户端这一侧要把点击让回去，否则会顺手复制令牌。
+            return false;
+        }
         if (world.isRemote) {
             KernelMod.proxy.onConsoleRightClick(world, x, y, z);
         }

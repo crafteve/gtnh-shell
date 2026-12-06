@@ -133,7 +133,6 @@ public class WandHighlightRenderer {
         originZ = console.zCoord;
 
         Set<Long> positions = new HashSet<>();
-        positions.add(pack(console.xCoord, console.yCoord, console.zCoord));
         for (Binding binding : console.bindings()
             .all()) {
             if (binding.dim() == dim) {
@@ -151,7 +150,6 @@ public class WandHighlightRenderer {
                 drawBox(tessellator, positions, binding.x(), binding.y(), binding.z());
             }
         }
-        drawBox(tessellator, positions, console.xCoord, console.yCoord, console.zCoord);
         tessellator.draw();
         GL11.glEndList();
     }
