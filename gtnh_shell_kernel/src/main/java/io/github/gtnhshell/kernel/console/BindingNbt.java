@@ -11,7 +11,8 @@ import net.minecraft.nbt.NBTTagList;
  * 与原版箱子把物品列表写进方块实体同一个路子。
  *
  * <p>
- * 读的时候容错：名字为空、坐标重复的单条直接跳过，不能让一处坏数据废掉整张表。
+ * 读的时候容错：名字为空、坐标重复的单条直接跳过，不能让一处坏数据废掉整张表；
+ * 数据里根本没有这个键时保持原样，绝不清空内存里已有的表。
  */
 public final class BindingNbt {
 
@@ -56,16 +57,19 @@ public final class BindingNbt {
     }
 
     /**
-     * 从 NBT 读回整张表，会先清空。
+     * 从 NBT 读回整张表。
+     *
+     * <p>
+     * 键缺失时直接返回：一份不带绑定表的数据不该把内存里的表清空。
      *
      * @param table 绑定表
      * @param tag   来源
      */
     public static void read(BindingTable table, NBTTagCompound tag) {
-        table.clear();
         if (!tag.hasKey(KEY_BINDINGS, 9)) {
             return;
         }
+        table.clear();
         NBTTagList list = tag.getTagList(KEY_BINDINGS, 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound entry = list.getCompoundTagAt(i);

@@ -8,6 +8,8 @@ import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 
+import io.github.gtnhshell.kernel.KernelMod;
+
 /**
  * 控制台方块实体：绑定表的唯一权威副本。
  *
@@ -79,6 +81,8 @@ public class TileConsole extends TileEntity {
         if (!bindings.add(binding)) {
             return false;
         }
+        KernelMod.LOG
+            .info("[bind] add {} total={} at {},{},{}", binding.name(), bindings.size(), xCoord, yCoord, zCoord);
         changed();
         return true;
     }
@@ -95,6 +99,7 @@ public class TileConsole extends TileEntity {
     public Binding removeBinding(int dim, int x, int y, int z) {
         Binding removed = bindings.removeAt(dim, x, y, z);
         if (removed != null) {
+            KernelMod.LOG.info("[bind] remove {} total={}", removed.name(), bindings.size());
             changed();
         }
         return removed;
@@ -153,6 +158,7 @@ public class TileConsole extends TileEntity {
     private void writePayload(NBTTagCompound tag) {
         tag.setString(KEY_ID, consoleId());
         BindingNbt.write(bindings, tag);
+        KernelMod.LOG.info("[bind] write side={} total={}", worldObj != null && worldObj.isRemote, bindings.size());
     }
 
     /** 从 NBT 读回令牌与表。 */
@@ -162,6 +168,11 @@ public class TileConsole extends TileEntity {
             consoleId = stored;
         }
         BindingNbt.read(bindings, tag);
+        KernelMod.LOG.info(
+            "[bind] read side={} has={} total={}",
+            worldObj != null && worldObj.isRemote,
+            tag.hasKey(BindingNbt.KEY_BINDINGS, 9),
+            bindings.size());
         if (worldObj != null) {
             // 读档后令牌才确定，补登记一次，避免方块实体先被登记成临时令牌。
             ConsoleRegistry.register(this);
