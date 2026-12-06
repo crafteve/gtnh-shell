@@ -30,48 +30,84 @@ public final class KernelClient {
     /** 门面类名，契约冻结项。 */
     private static final String BRIDGE_CLASS = "io.github.gtnhshell.kernel.bridge.KernelBridge";
 
-    /** 方块探读方法名。 */
-    private static final String METHOD_PROBE = "probeBlock";
+    /** 列绑定表的方法名。 */
+    private static final String METHOD_LIST_BINDINGS = "listBindings";
 
-    /** 绑定表查询方法名。 */
-    private static final String METHOD_BINDINGS = "listBindings";
+    /** 查工单的方法名。 */
+    private static final String METHOD_JOB_STATUS = "jobStatus";
+
+    /** 取消工单的方法名。 */
+    private static final String METHOD_JOB_CANCEL = "jobCancel";
+
+    /** 列工单的方法名。 */
+    private static final String METHOD_JOB_LIST = "jobList";
 
     private static final Logger LOG = LogManager.getLogger("gtnh_shell_mcp");
 
-    /** 解析结果缓存。 */
-    private static Method cachedProbe;
+    /** 列绑定表的方法。 */
+    private static Method cachedListBindings;
 
-    private static Method cachedBindings;
+    /** 查工单的方法。 */
+    private static Method cachedJobStatus;
 
+    /** 取消工单的方法。 */
+    private static Method cachedJobCancel;
+
+    /** 列工单的方法。 */
+    private static Method cachedJobList;
+
+    /** 解析失败原因，只算一次。 */
     private static ToolExecutionException cachedFailure;
 
+    /** 是否已尝试解析。 */
     private static boolean resolved;
 
     private KernelClient() {}
 
     /**
-     * 调内核探读一个方块。
+     * 调内核列出某个控制台的全部绑定。
      *
-     * @param dim 维度 id
-     * @param x   方块坐标
-     * @param y   方块坐标
-     * @param z   方块坐标
+     * @param console 控制台令牌
      * @return 内核返回的 JSON 文本
      * @throws ToolExecutionException 桥不可用或内核抛异常
      */
-    public static String probeBlock(int dim, int x, int y, int z) throws ToolExecutionException {
-        return invoke(cachedProbe(), dim, x, y, z);
+    public static String listBindings(String console) throws ToolExecutionException {
+        return invoke(cached(cachedListBindings, METHOD_LIST_BINDINGS), console);
     }
 
     /**
-     * 调内核列出控制台与绑定。
+     * 调内核查询一张工单。
      *
-     * @param dim 维度 id
+     * @param console 控制台令牌
+     * @param job     工单号
      * @return 内核返回的 JSON 文本
      * @throws ToolExecutionException 桥不可用或内核抛异常
      */
-    public static String listBindings(int dim) throws ToolExecutionException {
-        return invoke(cachedBindings(), dim);
+    public static String jobStatus(String console, String job) throws ToolExecutionException {
+        return invoke(cached(cachedJobStatus, METHOD_JOB_STATUS), console, job);
+    }
+
+    /**
+     * 调内核取消一张工单。
+     *
+     * @param console 控制台令牌
+     * @param job     工单号
+     * @return 内核返回的 JSON 文本
+     * @throws ToolExecutionException 桥不可用或内核抛异常
+     */
+    public static String jobCancel(String console, String job) throws ToolExecutionException {
+        return invoke(cached(cachedJobCancel, METHOD_JOB_CANCEL), console, job);
+    }
+
+    /**
+     * 调内核列出某个控制台下的工单。
+     *
+     * @param console 控制台令牌
+     * @return 内核返回的 JSON 文本
+     * @throws ToolExecutionException 桥不可用或内核抛异常
+     */
+    public static String jobList(String console) throws ToolExecutionException {
+        return invoke(cached(cachedJobList, METHOD_JOB_LIST), console);
     }
 
     /**
@@ -105,25 +141,21 @@ public final class KernelClient {
         return "kernel_absent".equals(code) || "bridge_mismatch".equals(code)
             || "no_server".equals(code)
             || "game_paused".equals(code)
-            || "busy".equals(code)
             || "timeout".equals(code)
             || "server_stopped".equals(code)
             || "internal_error".equals(code);
     }
 
-    /** 取方块探读方法，必要时先解析。 */
-    private static Method cachedProbe() throws ToolExecutionException {
+    /** 取一个已解析的方法，必要时先解析一次。 */
+    private static Method cached(Method method, String name) throws ToolExecutionException {
         resolve();
-        return cachedProbe;
-    }
-
-    /** 取绑定表查询方法，必要时先解析。 */
-    private static Method cachedBindings() throws ToolExecutionException {
-        resolve();
-        if (cachedBindings == null) {
-            throw new ToolExecutionException("bridge_mismatch", "kernel bridge has no listBindings");
+        if (cachedListBindings == null && cachedJobStatus == null && cachedJobCancel == null && cachedJobList == null) {
+            throw cachedFailure;
         }
-        return cachedBindings;
+        if (method == null) {
+            throw new ToolExecutionException("bridge_mismatch", "kernel bridge has no " + name);
+        }
+        return method;
     }
 
     /** 反射查找门面方法，只做一次。 */
@@ -137,8 +169,10 @@ public final class KernelClient {
         resolved = true;
         try {
             Class<?> type = Class.forName(BRIDGE_CLASS, true, McpMod.class.getClassLoader());
-            cachedProbe = type.getMethod(METHOD_PROBE, int.class, int.class, int.class, int.class);
-            cachedBindings = type.getMethod(METHOD_BINDINGS, String.class);
+            cachedListBindings = type.getMethod(METHOD_LIST_BINDINGS, String.class);
+            cachedJobStatus = type.getMethod(METHOD_JOB_STATUS, String.class, String.class);
+            cachedJobCancel = type.getMethod(METHOD_JOB_CANCEL, String.class, String.class);
+            cachedJobList = type.getMethod(METHOD_JOB_LIST, String.class);
             LOG.info("内核桥已找到。");
         } catch (ClassNotFoundException e) {
             cachedFailure = new ToolExecutionException("kernel_absent", "kernel mod is not installed");

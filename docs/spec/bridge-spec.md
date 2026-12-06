@@ -1,77 +1,132 @@
 # 桥契约（kernel ↔ mcp）
 
-> 状态：待批准（2026-12-06）· 本文件是两家唯一要一致的执行接口，改它先补用例。
+> 状态：已定稿（2026-12-06，v2）· 本文件是两家唯一要一致的执行接口，改它先补用例。
 
-## 为什么用「类名 + 方法 + JSON 字符串」
+## 为什么走网络包
 
-两个模组是独立工程：mcp 不能编译期依赖 kernel，否则只装 mcp 会崩。所以契约只靠四条对齐：类名、方法名、参数类型与个数、返回是字符串。
+两家是独立工程，mcp 不能编译期依赖 kernel；同时服务端才是唯一权威，客户端只应发请求、收结果。
+所以：**内核注册一条通道，mcp 不注册通道，通过反射调内核的客户端门面借用它。**
 
-代价：类名或方法名一改就断，所以它们是冻结项。
+一个通道名只能有一个主人（FML 对重名直接抛 `That channel is already registered`）。
 
 ## 冻结项
 
 ```
 类：io.github.gtnhshell.kernel.bridge.KernelBridge
-方法：public static String probeBlock(int dim, int x, int y, int z)
-返回：JSON 文本，顶层必带 "v"
+方法：
+  public static String listBindings(String console)
+  public static String jobStatus(String console, String job)
+  public static String jobCancel(String console, String job)
+  public static String jobList(String console)
+返回：JSON 文本，顶层必带 "state"
 ```
 
 约束：
 
-- `KernelBridge` 的静态初始化不许碰任何游戏类，否则 mcp 侧一反射就炸。
+- `KernelBridge` 的静态初始化不许碰任何游戏类；游戏类只出现在方法体内。
 - mcp 侧必须用 `Class.forName(名字, true, McpMod.class.getClassLoader())`，不能依赖线程 context classloader。
-- 首次调用成功即缓存 `Method` 与 `v`，之后不再反射查找。
+- 首次调用成功即缓存 `Method`，之后不再反射查找。
+- 通道名 `gtnh_shell_kernel`（原版限制通道名最多二十字符）。
 
-## 版本
+## 包
 
-`"v": 1`。格式化改动（加字段）不必升版本；删字段、改语义、改错误码含义必须升，且 mcp 侧遇到不认识的版本返回 `bridge_mismatch`。
-
-## 错误码
-
-| 码 | 层 | 触发 |
+| 包 | 方向 | 字段 |
 |---|---|---|
-| `kernel_absent` | 传输 | 找不到 `KernelBridge` |
-| `bridge_mismatch` | 传输 | 方法签名不符 / `LinkageError` / 版本不认识 |
-| `no_server` | 传输 | 服务端不存在 |
-| `game_paused` | 传输 | 单人暂停，服务端不 tick |
-| `busy` | 传输 | 待执行队列已满 |
-| `timeout` | 传输 | 未在时限内完成 |
-| `server_stopped` | 传输 | 在途时服务端停止 |
-| `internal_error` | 传输 | 探针兜底捕获到的异常 |
-| `dim_not_loaded` | 世界 | 维度未加载 |
-| `chunk_not_loaded` | 世界 | 区块未加载 |
-| `out_of_range` | 世界 | 坐标越界（含 y 不在 0..255） |
+| `RequestMessage` | 客户端 → 服务端 | `version`、`requestId`、`op`、`args`（JSON 文本） |
+| `AcceptMessage` | 服务端 → 客户端 | `requestId` |
+| `ResultMessage` | 服务端 → 客户端 | `requestId`、`payload`（完整结果 JSON） |
 
-**两层的区别必须保留**：传输层表示「桥坏了」，mcp 侧抛 `ToolExecutionException`；世界层表示「那里现在没有东西」，是**正常结果**，带 `code` 与回显坐标直接返回。把区块未加载当成桥故障，会让 AI 误判整个系统坏了。
+`requestId` 由客户端生成，形如 `r-3f9a1c7b`，**一次工具调用一个**，同时就是工单号。
+它不复用、不去重：TCP 同连接内不丢包也不重复投递，同一个号不会第二次到达服务端。
+
+## 操作码
+
+| 码 | 名称 | 是否入队 |
+|---|---|---|
+| 1 | `LIST_BINDINGS` | 是 |
+| 2 | `JOB_STATUS` | 否，当场作答 |
+| 3 | `JOB_CANCEL` | 否，当场作答 |
+| 4 | `JOB_LIST` | 否，当场作答 |
+
+## 执行模型
+
+- 收包在主线程（原版收包由 `MinecraftServer.tick()` 里的网络分发完成），所以校验与查世界都在主线程。
+- 入队后由每个 tick 的 `ServerTickEvent(END)` 轮转推进：**游标轮转**，不做队头阻塞。
+- 预算：每个控制台每 tick 八毫秒，单次访问最多十六步；全服每 tick 二十毫秒强制停手。
+- 操作器返回 `DONE / CONTINUE / WAITING / FAILED`；`WAITING` 表示在等外部条件，不占预算。
+- 控制台区块卸载或方块被拆：该队列整队作废，每一项都以 `console_not_loaded` 收尾。
+
+## 结果表
+
+服务器全局一张，按 `requestId` 存终态结果，**只有主线程读写**，无锁。
+
+| 规则 | 值 |
+|---|---|
+| 保留 | 统一三十分钟，不看是否被读过 |
+| 条数上限 | 全局 512，单控制台 128 |
+| 总量上限 | 16 MB（按字符数乘二估算） |
+| 到限 | 淘汰最旧一条并打警告日志，绝不静默丢 |
+
+不放控制台里：区块卸载是临时的（走远、传送），「已经做完的事」不该跟着消失。
+
+## 两层错误
+
+**传输层**（桥坏了）→ mcp 抛 `ToolExecutionException`，工具返回 `isError`。
+
+| 码 | 触发 |
+|---|---|
+| `kernel_absent` | 找不到 `KernelBridge` |
+| `bridge_mismatch` | 方法签名不符 / 版本不认识 / `LinkageError` |
+| `no_server` | 通道未建或玩家未进世界 |
+| `game_paused` | 单人暂停，服务端不 tick |
+| `timeout` | 两秒内连受理回执都没收到 |
+| `internal_error` | 门面自身兜底捕获到的异常 |
+
+**世界层**（那里现在没有东西）→ 正常内容，`state: "failed"` 加 `code`。
+
+| 码 | 触发 |
+|---|---|
+| `console_not_loaded` | 令牌查不到、世界核对失败、或队列因卸载作废 |
+| `busy` | 该控制台队列已满（十六项） |
+| `bad_argument` | 参数缺失或类型不对 |
+| `bad_op` | 不认识的操作码 |
+| `bad_request` | 结果表里的记录不属于这个控制台 |
+| `job_unknown` | 结果不存在或已过期（附「动作可能已执行」提醒） |
+| `internal_error` | 操作器抛异常 |
+
+## 状态
+
+| 值 | 含义 |
+|---|---|
+| `done` | 完成，结果随包带回 |
+| `running` | 已受理但两秒内没完成，带 `job` |
+| `failed` | 失败，带 `code` |
+| `cancelled` | 被取消 |
 
 ## 返回结构
 
-字段按「有什么」出现，没有的不写。
+`run_list_bindings`：
 
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `v` | int | 契约版本 |
-| `dim` / `x` / `y` / `z` | int | 回显坐标 |
-| `code` | string | 仅世界层失败时出现 |
-| `block` | string | 方块身份 `block:<registryName>:<meta>` |
-| `tile` | string | 方块实体类名；无方块实体时不写 |
-| `gt.metaTile` | string | 元实体类名 |
-| `storage` | bool | 有存储能力（`IInventory` 或 `IFluidHandler`） |
-| `hatch` | bool | 是 GT 舱室（`MTEHatch` 子类） |
-| `slots` | array | 槽位表 |
-| `tanks` | array | 流体罐 |
-| `gt` | object | GT 机器语义 |
-| `me` | object | ME 总线标记 |
-| `multi` | object | 多方块成员坐标 |
-| `errors` | array | 各组兜底捕获到的异常 |
-| `truncated` | array | 被截断的组与总数 |
+```json
+{"state":"done","console":"f79ca730-…","dim":180,"x":-24,"y":64,"z":18,
+ "revision":12,"count":9,
+ "bindings":[{"name":"assembler-1","dim":180,"x":-20,"y":64,"z":18}]}
+```
 
-`slots` 元素：`address`（角色 + 1 基序号，如 `in-1`）、`i`（容器下标）、`role`（`input`/`output`/`circuit`/`special`/`unknown`）、`valid`、`item`、`n`、`max`。
+`job_status` / `job_cancel`：结果表里的原文，或 `{"state":"running","job":"r-…"}`，或 `job_unknown`。
 
-`tanks` 元素：`i`、`role`（`input`/`output`/`unknown`）、`fluid`、`amount`、`capacity`。
+`job_list`：`{"state":"done","console":…,"running":[{"job":…,"state":"queued"}],"completed":[{"job":…}]}`。
 
-`gt` 元素：`inputStart`、`outputStart`、`circuitSlot`、`specialSlot`、`recipeMap`、`progress`、`maxProgress`。
+## 流程
+
+```
+工具调用 → 端点参数校验 → 门面组包 → 客户端网络线程 → 服务端网络线程（只入队）
+→ 主线程 networkTick：版本/参数/控制台/世界核对/队列容量 → 建操作器 → 入队 → 回受理
+→ 下一 tick：轮转推进 → 完成写结果表 + 发结果包
+→ 客户端按 requestId 唤醒 → 工具返回 JSON
+```
 
 ## 身份格式
 
-与 `identity-spec.md` 一致：物品恒带 meta（`item:minecraft:iron_ingot:0`），流体 `fluid:<name>`，方块 `block:<registryName>:<meta>`。探针返回的身份必须能直接喂给 `find_resources`。
+与 `identity-spec.md` 一致：物品恒带 meta（`item:minecraft:iron_ingot:0`），流体 `fluid:<name>`，
+方块 `block:<registryName>:<meta>`。探针返回的身份必须能直接喂给 `find_resources`。

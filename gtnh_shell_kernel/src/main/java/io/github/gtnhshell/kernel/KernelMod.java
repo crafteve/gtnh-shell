@@ -3,13 +3,23 @@ package io.github.gtnhshell.kernel;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
+import cpw.mods.fml.relauncher.Side;
+import io.github.gtnhshell.kernel.bridge.AcceptHandler;
+import io.github.gtnhshell.kernel.bridge.ResultHandler;
 import io.github.gtnhshell.kernel.client.CommonProxy;
 import io.github.gtnhshell.kernel.console.BlockConsole;
 import io.github.gtnhshell.kernel.console.TileConsole;
+import io.github.gtnhshell.kernel.execution.QueueRegistry;
+import io.github.gtnhshell.kernel.execution.RequestHandler;
+import io.github.gtnhshell.kernel.network.AcceptMessage;
+import io.github.gtnhshell.kernel.network.KernelChannel;
+import io.github.gtnhshell.kernel.network.RequestMessage;
+import io.github.gtnhshell.kernel.network.ResultMessage;
 import io.github.gtnhshell.kernel.wand.ItemBindingWand;
 
 /**
@@ -45,6 +55,18 @@ public class KernelMod {
 
         wand = new ItemBindingWand();
         GameRegistry.registerItem(wand, ItemBindingWand.NAME);
+
+        KernelChannel.create();
+        KernelChannel.channel()
+            .registerMessage(RequestHandler.class, RequestMessage.class, KernelChannel.ID_REQUEST, Side.SERVER);
+        KernelChannel.channel()
+            .registerMessage(AcceptHandler.class, AcceptMessage.class, KernelChannel.ID_ACCEPT, Side.CLIENT);
+        KernelChannel.channel()
+            .registerMessage(ResultHandler.class, ResultMessage.class, KernelChannel.ID_RESULT, Side.CLIENT);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new QueueRegistry());
+
         proxy.preInit();
         LOG.info("gtnh_shell_kernel 启动。");
     }

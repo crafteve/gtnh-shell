@@ -1,0 +1,108 @@
+package io.github.gtnhshell.kernel.bridge;
+
+import net.minecraft.client.Minecraft;
+
+import com.google.gson.JsonObject;
+
+import io.github.gtnhshell.kernel.KernelMod;
+import io.github.gtnhshell.kernel.execution.OpCode;
+import io.github.gtnhshell.kernel.execution.ResultJson;
+import io.github.gtnhshell.kernel.network.KernelChannel;
+import io.github.gtnhshell.kernel.network.RequestMessage;
+
+/**
+ * 对外门面：桥通过反射调这里，参数与返回都是原生类型。
+ *
+ * <p>
+ * 静态初始化不许碰任何游戏类，桥在只装内核的环境里反射加载这个类时不能炸；
+ * 游戏类只出现在方法体内。每个方法都在等一个网络往返，超时后按「已受理」与「未送达」
+ * 分别给出发工单号与错误码。
+ */
+public final class KernelBridge {
+
+    /** 等待结果的上限，留足余量给工具层五秒的硬上限。 */
+    private static final long WAIT_MILLIS = 2000L;
+
+    private KernelBridge() {}
+
+    /**
+     * 列出某个控制台的全部绑定。
+     *
+     * @param console 控制台令牌
+     * @return 结果 JSON
+     */
+    public static String listBindings(String console) {
+        JsonObject args = new JsonObject();
+        args.addProperty("console", console);
+        return send(OpCode.LIST_BINDINGS, args);
+    }
+
+    /**
+     * 查询一张工单。
+     *
+     * @param console 控制台令牌
+     * @param job     工单号
+     * @return 结果 JSON
+     */
+    public static String jobStatus(String console, String job) {
+        JsonObject args = new JsonObject();
+        args.addProperty("console", console);
+        args.addProperty("job", job);
+        return send(OpCode.JOB_STATUS, args);
+    }
+
+    /**
+     * 取消一张工单。
+     *
+     * @param console 控制台令牌
+     * @param job     工单号
+     * @return 结果 JSON
+     */
+    public static String jobCancel(String console, String job) {
+        JsonObject args = new JsonObject();
+        args.addProperty("console", console);
+        args.addProperty("job", job);
+        return send(OpCode.JOB_CANCEL, args);
+    }
+
+    /**
+     * 列出某个控制台下的工单。
+     *
+     * @param console 控制台令牌
+     * @return 结果 JSON
+     */
+    public static String jobList(String console) {
+        JsonObject args = new JsonObject();
+        args.addProperty("console", console);
+        return send(OpCode.JOB_LIST, args);
+    }
+
+    /** 组包、发送、等待，按结果形态给出终态、工单号或错误码。 */
+    private static String send(int op, JsonObject args) {
+        try {
+            Minecraft minecraft = Minecraft.getMinecraft();
+            if (KernelChannel.channel() == null || minecraft == null || minecraft.thePlayer == null) {
+                return ResultJson.failure("no_server");
+            }
+            if (minecraft.isGamePaused()) {
+                return ResultJson.failure("game_paused");
+            }
+            String requestId = PendingRequests.nextId();
+            PendingRequests.Wait wait = PendingRequests.begin(requestId);
+            KernelChannel.sendToServer(new RequestMessage(KernelChannel.VERSION, requestId, op, args.toString()));
+            String payload = PendingRequests.await(wait, WAIT_MILLIS);
+            boolean accepted = wait.accepted;
+            PendingRequests.forget(requestId);
+            if (payload != null && !payload.isEmpty()) {
+                return payload;
+            }
+            if (accepted) {
+                return ResultJson.running(requestId);
+            }
+            return ResultJson.failure("timeout");
+        } catch (Throwable error) {
+            KernelMod.LOG.error("桥调用失败：op=" + op, error);
+            return ResultJson.failure("internal_error");
+        }
+    }
+}

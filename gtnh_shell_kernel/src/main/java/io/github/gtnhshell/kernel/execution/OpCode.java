@@ -1,0 +1,24 @@
+package io.github.gtnhshell.kernel.execution;
+
+/**
+ * 操作码：网络上只传数字，由服务端映射到具体操作器。
+ *
+ * <p>
+ * 加新工具时必须来这里加一行，并同步 {@code OperatorFactory}；漏了会在收包时回 {@code bad_op}。
+ */
+public final class OpCode {
+
+    /** 列出某个控制台的全部绑定。 */
+    public static final int LIST_BINDINGS = 1;
+
+    /** 查询一张工单的结果或进度。 */
+    public static final int JOB_STATUS = 2;
+
+    /** 取消一张工单。 */
+    public static final int JOB_CANCEL = 3;
+
+    /** 列出某个控制台下活着的与已完成的工单。 */
+    public static final int JOB_LIST = 4;
+
+    private OpCode() {}
+}
