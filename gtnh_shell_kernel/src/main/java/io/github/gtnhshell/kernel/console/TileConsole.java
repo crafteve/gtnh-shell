@@ -1,5 +1,7 @@
 package io.github.gtnhshell.kernel.console;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.nbt.NBTTagCompound;
@@ -7,6 +9,11 @@ import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.World;
+
+import io.github.gtnhshell.kernel.identity.BlockIdentity;
+import io.github.gtnhshell.kernel.identity.IdentityReader;
+import io.github.gtnhshell.kernel.identity.NameBuilder;
 
 /**
  * 控制台方块实体：绑定表的唯一权威副本。
@@ -14,6 +21,10 @@ import net.minecraft.tileentity.TileEntity;
  * <p>
  * 三件事：身份令牌（存 NBT，跟着方块走）、绑定表、以及在两者变化时既落盘又把方块标记为需要同步。
  * 所有改表动作都必须走这里的方法，这样「改了表却忘了落盘或忘了同步」在结构上不可能发生。
+ *
+ * <p>
+ * 表里只存 id 与坐标，名字在每次读取时由目标方块的当前身份现算，所以机器升级、改名、
+ * 被换成别的机器之后，列表里的名字自然是新的，不会出现「名字和实际不符」。
  *
  * <p>
  * 客户端也会有一份同样的方块实体：区块数据本来就带方块实体 NBT，表跟着区块一起到；
@@ -25,7 +36,7 @@ public class TileConsole extends TileEntity {
     public static final String KEY_ID = "consoleId";
 
     /** 描述包版本号，字段含义变化时加一。 */
-    private static final int DESCRIPTION_VERSION = 1;
+    private static final int DESCRIPTION_VERSION = 2;
 
     /** 控制台身份令牌。 */
     private String consoleId = "";
@@ -101,13 +112,64 @@ public class TileConsole extends TileEntity {
     }
 
     /**
-     * 在基名之后分配一个空闲序号。
+     * 按插入顺序返回带名字的全部绑定。
      *
-     * @param base 基名
-     * @return 未被占用的名字
+     * <p>
+     * 名字是现算的：逐个世界坐标取当前方块的身份，再统一编号。方块已经不在的条目照样
+     * 出现，名字里的基名是 unknown——让调用方看得见「这里曾经绑过、现在没了」，而不是无声消失。
+     *
+     * @return 带名字的绑定列表；世界不可用或维度不符时名字为 unknown
      */
-    public String allocateName(String base) {
-        return bindings.allocate(base);
+    public List<NamedBinding> namedBindings() {
+        List<Binding> all = bindings.all();
+        List<BlockIdentity> identities = new ArrayList<>(all.size());
+        for (Binding binding : all) {
+            identities.add(identityAt(binding));
+        }
+        List<String> names = NameBuilder.assign(identities);
+        List<NamedBinding> result = new ArrayList<>(all.size());
+        for (int index = 0; index < all.size(); index++) {
+            Binding binding = all.get(index);
+            result.add(
+                new NamedBinding(
+                    binding.id(),
+                    names.get(index),
+                    identities.get(index)
+                        .nameKey(),
+                    binding.dim(),
+                    binding.x(),
+                    binding.y(),
+                    binding.z()));
+        }
+        return result;
+    }
+
+    /**
+     * 取单条绑定的当前名字，用于聊天回执。
+     *
+     * @param binding 绑定
+     * @return 名字；查不到时退回绑定 id
+     */
+    public String nameOf(Binding binding) {
+        if (binding == null) {
+            return "";
+        }
+        for (NamedBinding named : namedBindings()) {
+            if (named.id()
+                .equals(binding.id())) {
+                return named.name();
+            }
+        }
+        return binding.id();
+    }
+
+    /** 取一条绑定指向的方块身份；方块不在、世界不可用、维度不符都给占位。 */
+    private BlockIdentity identityAt(Binding binding) {
+        World world = worldObj;
+        if (world == null || world.provider == null || world.provider.dimensionId != binding.dim()) {
+            return IdentityReader.unknown();
+        }
+        return IdentityReader.of(world.getTileEntity(binding.x(), binding.y(), binding.z()));
     }
 
     @Override

@@ -7,11 +7,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 一个控制台的绑定表：名字与坐标双向索引。
+ * 一个控制台的绑定表：id 与坐标双向索引。
  *
  * <p>
- * 名字在控制台内唯一，坐标同样唯一——一个坐标只允许一条绑定，所以重复绑定同一台机器是幂等的前提。
- * 两个方向都要能 O(1) 查：用工单里的名字找坐标，用鼠标指着的坐标找名字。
+ * id 在控制台内唯一，坐标同样唯一——一个坐标只允许一条绑定，所以重复绑定同一台机器是幂等的前提。
+ * 两个方向都要能 O(1) 查：工单里的 id 找坐标，鼠标指着的坐标找 id。
  *
  * <p>
  * 表带一个 {@code version}，任何改动都让它自增；客户端渲染器只比较这个数字来决定要不要重建显示列表，
@@ -31,10 +31,10 @@ public final class BindingTable {
     /** 只读视图，避免每次取表都重新包一层。 */
     private final List<Binding> orderedView = Collections.unmodifiableList(ordered);
 
-    /** 名字到绑定。 */
-    private final Map<String, Binding> byName = new HashMap<>();
+    /** id 到绑定。 */
+    private final Map<String, Binding> byId = new HashMap<>();
 
-    /** 坐标到名字。 */
+    /** 坐标到 id。 */
     private final Map<Pos, String> byPos = new HashMap<>();
 
     /** 改动计数，只在真正发生增删时自增。 */
@@ -77,13 +77,13 @@ public final class BindingTable {
     }
 
     /**
-     * 按名字查绑定。
+     * 按 id 查绑定。
      *
-     * @param name 名字
+     * @param id 绑定 id
      * @return 绑定；没有时为 null
      */
-    public Binding byName(String name) {
-        return name == null ? null : byName.get(name);
+    public Binding byId(String id) {
+        return id == null ? null : byId.get(id);
     }
 
     /**
@@ -96,54 +96,26 @@ public final class BindingTable {
      * @return 绑定；没有时为 null
      */
     public Binding at(int dim, int x, int y, int z) {
-        String name = byPos.get(new Pos(dim, x, y, z));
-        return name == null ? null : byName.get(name);
-    }
-
-    /**
-     * 名字是否已被占用。
-     *
-     * @param name 名字
-     * @return 占用为 true
-     */
-    public boolean nameTaken(String name) {
-        return byName.containsKey(name);
-    }
-
-    /**
-     * 在基名之后分配一个当前空缺的序号。
-     *
-     * <p>
-     * 规则是按空缺取而不是最大号加一：从 1 开始逐个试，第一个没被占用的就是结果。所以
-     * {@code a-1}、{@code a-3} 存在时新名字是 {@code a-2}，中间的空位会被复用。
-     *
-     * @param base 基名，调用方保证非空
-     * @return 未被占用的名字
-     */
-    public String allocate(String base) {
-        int serial = 1;
-        while (byName.containsKey(base + "-" + serial)) {
-            serial++;
-        }
-        return base + "-" + serial;
+        String id = byPos.get(new Pos(dim, x, y, z));
+        return id == null ? null : byId.get(id);
     }
 
     /**
      * 新增一条绑定。
      *
      * <p>
-     * 名字重复、坐标重复、表已满、名字为空都直接拒绝，不做任何修改。
+     * id 重复、坐标重复、表已满、id 为空都直接拒绝，不做任何修改。
      *
      * @param binding 绑定
      * @return 真正加进去时为 true
      */
     public boolean add(Binding binding) {
-        if (binding == null || binding.name() == null
-            || binding.name()
+        if (binding == null || binding.id() == null
+            || binding.id()
                 .isEmpty()) {
             return false;
         }
-        if (isFull() || byName.containsKey(binding.name())) {
+        if (isFull() || byId.containsKey(binding.id())) {
             return false;
         }
         Pos pos = new Pos(binding.dim(), binding.x(), binding.y(), binding.z());
@@ -151,14 +123,14 @@ public final class BindingTable {
             return false;
         }
         ordered.add(binding);
-        byName.put(binding.name(), binding);
-        byPos.put(pos, binding.name());
+        byId.put(binding.id(), binding);
+        byPos.put(pos, binding.id());
         version++;
         return true;
     }
 
     /**
-     * 按坐标删除绑定，名字与坐标同时释放。
+     * 按坐标删除绑定，id 与坐标同时释放。
      *
      * @param dim 维度 id
      * @param x   方块坐标
@@ -167,11 +139,11 @@ public final class BindingTable {
      * @return 被删除的绑定；本来就没有时为 null
      */
     public Binding removeAt(int dim, int x, int y, int z) {
-        String name = byPos.remove(new Pos(dim, x, y, z));
-        if (name == null) {
+        String id = byPos.remove(new Pos(dim, x, y, z));
+        if (id == null) {
             return null;
         }
-        Binding removed = byName.remove(name);
+        Binding removed = byId.remove(id);
         if (removed != null) {
             ordered.remove(removed);
             version++;
@@ -182,7 +154,7 @@ public final class BindingTable {
     /** 清空整张表并推进版本，读存档前用。 */
     public void clear() {
         ordered.clear();
-        byName.clear();
+        byId.clear();
         byPos.clear();
         version++;
     }

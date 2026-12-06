@@ -5,13 +5,17 @@ import net.minecraft.world.World;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import io.github.gtnhshell.kernel.console.Binding;
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
+import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
 import io.github.gtnhshell.kernel.execution.Operator;
 
 /**
  * 列出某个控制台的全部绑定：一次读表就完事，永远在第一次推进时就结束。
+ *
+ * <p>
+ * 输出带 id 与名字两样：id 是寻址依据，名字是现算给人看与给 AI 认的标签。
+ * 名字里带机器类型与当前电压等级，所以机器升级之后这里看到的名字也会跟着变。
  *
  * <p>
  * 它代表「纯读、单 tick 内可完成」这一类操作器，其余操作器（等待机器加工、搬运物品）
@@ -61,10 +65,14 @@ public final class ListBindingsOperator implements Operator {
             console.bindings()
                 .version());
         JsonArray bindings = new JsonArray();
-        for (Binding binding : console.bindings()
-            .all()) {
+        for (NamedBinding binding : console.namedBindings()) {
             JsonObject item = new JsonObject();
+            item.addProperty("id", binding.id());
             item.addProperty("name", binding.name());
+            if (binding.nameKey() != null && !binding.nameKey()
+                .isEmpty()) {
+                item.addProperty("nameKey", binding.nameKey());
+            }
             item.addProperty("dim", binding.dim());
             item.addProperty("x", binding.x());
             item.addProperty("y", binding.y());

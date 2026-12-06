@@ -10,7 +10,6 @@ import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.world.World;
 
 import io.github.gtnhshell.kernel.console.Binding;
-import io.github.gtnhshell.kernel.console.BindingNamer;
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
 import io.github.gtnhshell.kernel.console.TileConsole;
 import io.github.gtnhshell.kernel.probe.BlockFacts;
@@ -119,8 +118,9 @@ public final class WandBinder {
         Binding existing = console.bindings()
             .at(dim, x, y, z);
         if (existing != null) {
+            String name = console.nameOf(existing);
             console.removeBinding(dim, x, y, z);
-            say(player, "gtnh_shell_kernel.msg.unbound", existing.name());
+            say(player, "gtnh_shell_kernel.msg.unbound", name);
             return;
         }
         TileEntity tile = world.getTileEntity(x, y, z);
@@ -133,12 +133,12 @@ public final class WandBinder {
             say(player, "gtnh_shell_kernel.msg.full");
             return;
         }
-        String name = console.allocateName(BindingNamer.base(tile));
-        if (!console.addBinding(new Binding(name, dim, x, y, z))) {
+        Binding binding = new Binding(Binding.newId(), dim, x, y, z);
+        if (!console.addBinding(binding)) {
             say(player, "gtnh_shell_kernel.msg.full");
             return;
         }
-        say(player, "gtnh_shell_kernel.msg.bound", name);
+        say(player, "gtnh_shell_kernel.msg.bound", console.nameOf(binding));
     }
 
     /**

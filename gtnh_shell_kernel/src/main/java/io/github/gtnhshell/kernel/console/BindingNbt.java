@@ -7,11 +7,15 @@ import net.minecraft.nbt.NBTTagList;
  * 绑定表的存档读写。
  *
  * <p>
- * 键名只在这里出现一次，读写成对。写进去的是名字加坐标五个字段，
- * 与原版箱子把物品列表写进方块实体同一个路子。
+ * 键名只在这里出现一次，读写成对。写进去的是 id 加坐标五个字段——名字不存，它由方块当前
+ * 的身份现算。
  *
  * <p>
- * 读的时候容错：名字为空、坐标重复的单条直接跳过，不能让一处坏数据废掉整张表；
+ * 兼容旧档：老版本存的是名字加坐标，没有 id。读到这种条目时生成一个新 id 并保留坐标，
+ * 名字直接丢弃——名字本来就能重算，丢了不会少任何信息。
+ *
+ * <p>
+ * 读的时候容错：坐标重复的单条直接跳过，不能让一处坏数据废掉整张表；
  * 数据里根本没有这个键时保持原样，绝不清空内存里已有的表。
  */
 public final class BindingNbt {
@@ -19,8 +23,8 @@ public final class BindingNbt {
     /** 绑定列表的键名。 */
     public static final String KEY_BINDINGS = "bindings";
 
-    /** 名字。 */
-    public static final String KEY_NAME = "name";
+    /** 绑定 id。 */
+    public static final String KEY_ID = "id";
 
     /** 维度。 */
     public static final String KEY_DIM = "dim";
@@ -46,7 +50,7 @@ public final class BindingNbt {
         NBTTagList list = new NBTTagList();
         for (Binding binding : table.all()) {
             NBTTagCompound entry = new NBTTagCompound();
-            entry.setString(KEY_NAME, binding.name());
+            entry.setString(KEY_ID, binding.id());
             entry.setInteger(KEY_DIM, binding.dim());
             entry.setInteger(KEY_X, binding.x());
             entry.setInteger(KEY_Y, binding.y());
@@ -73,9 +77,14 @@ public final class BindingNbt {
         NBTTagList list = tag.getTagList(KEY_BINDINGS, 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
+            String id = entry.getString(KEY_ID);
+            if (id == null || id.isEmpty()) {
+                // 旧档只存名字，补一个 id 就够；坐标才是绑定的本体。
+                id = Binding.newId();
+            }
             table.add(
                 new Binding(
-                    entry.getString(KEY_NAME),
+                    id,
                     entry.getInteger(KEY_DIM),
                     entry.getInteger(KEY_X),
                     entry.getInteger(KEY_Y),
