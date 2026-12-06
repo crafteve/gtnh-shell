@@ -245,6 +245,10 @@ public final class KernelClient {
 
     /** 递归把 JSON 元素转成普通容器，数字尽量收成整数。 */
     private static Object convert(JsonElement element) {
+        // JSON null 要转成 Java null，不能当原始类型取——内核的「确实没有」全靠它表达。
+        if (element == null || element.isJsonNull()) {
+            return null;
+        }
         if (element.isJsonObject()) {
             Map<String, Object> map = new LinkedHashMap<>();
             JsonObject object = element.getAsJsonObject();
