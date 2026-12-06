@@ -141,6 +141,31 @@ public final class WandBinder {
         say(player, "gtnh_shell_kernel.msg.bound", name);
     }
 
+    /**
+     * 找到杖指向的那个控制台。
+     *
+     * <p>
+     * 以世界里坐标处的实例为准，而不是直接相信令牌索引：索引可能还留着一个已经卸载的旧实例，
+     * 改在旧实例上的数据永远进不了存档。拿到实例后再用令牌核对一次，防止方块换成了别的东西。
+     *
+     * @param world     当前世界
+     * @param paired    杖上存的配对信息
+     * @param consoleId 令牌
+     * @return 控制台；不在当前世界或令牌对不上时为 null
+     */
+    private static TileConsole findConsole(World world, NBTTagCompound paired, String consoleId) {
+        if (world.provider.dimensionId != paired.getInteger(KEY_DIM)) {
+            return null;
+        }
+        TileEntity tile = world
+            .getTileEntity(paired.getInteger(KEY_X), paired.getInteger(KEY_Y), paired.getInteger(KEY_Z));
+        if (!(tile instanceof TileConsole)) {
+            return null;
+        }
+        TileConsole console = (TileConsole) tile;
+        return consoleId.equals(console.consoleId()) ? console : null;
+    }
+
     /** 服务端改了手持物品的 NBT，要显式推一次，否则客户端看到的还是旧的那份。 */
     private static void syncInventory(EntityPlayer player) {
         if (player instanceof EntityPlayerMP) {

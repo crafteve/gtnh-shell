@@ -18,8 +18,9 @@ import io.github.gtnhshell.kernel.KernelMod;
  * 所有改表动作都必须走这里的方法，这样「改了表却忘了落盘或忘了同步」在结构上不可能发生。
  *
  * <p>
- * 客户端也会有一份同样的方块实体：区块数据本来就带方块实体 NBT，表跟着区块一起到；
- * 服务端改表后再由原版描述包增量推送。整条链路不需要任何自定义网络包。
+ * 数据有两个去向，读也有两个来源，日志里用 {@code source} 区分：
+ * {@code save} 是区块存档（{@code writeToNBT} / {@code readFromNBT}），
+ * {@code sync} 是下发给客户端的描述包（{@code getDescriptionPacket} / {@code onDataPacket}）。
  */
 public class TileConsole extends TileEntity {
 
@@ -81,8 +82,14 @@ public class TileConsole extends TileEntity {
         if (!bindings.add(binding)) {
             return false;
         }
-        KernelMod.LOG
-            .info("[bind] add {} total={} at {},{},{}", binding.name(), bindings.size(), xCoord, yCoord, zCoord);
+        KernelMod.LOG.info(
+            "[bind] add {} te={} at {},{},{} total={}",
+            binding.name(),
+            System.identityHashCode(this),
+            xCoord,
+            yCoord,
+            zCoord,
+            bindings.size());
         changed();
         return true;
     }
@@ -99,7 +106,11 @@ public class TileConsole extends TileEntity {
     public Binding removeBinding(int dim, int x, int y, int z) {
         Binding removed = bindings.removeAt(dim, x, y, z);
         if (removed != null) {
-            KernelMod.LOG.info("[bind] remove {} total={}", removed.name(), bindings.size());
+            KernelMod.LOG.info(
+                "[bind] remove {} te={} total={}",
+                removed.name(),
+                System.identityHashCode(this),
+                bindings.size());
             changed();
         }
         return removed;
@@ -118,7 +129,7 @@ public class TileConsole extends TileEntity {
     @Override
     public void validate() {
         super.validate();
-        ConsoleRegistry.register(this);
+        registerIfServer();
     }
 
     @Override
@@ -130,19 +141,19 @@ public class TileConsole extends TileEntity {
     @Override
     public void writeToNBT(NBTTagCompound tag) {
         super.writeToNBT(tag);
-        writePayload(tag);
+        writePayload(tag, "save");
     }
 
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
-        readPayload(tag);
+        readPayload(tag, "save");
     }
 
     @Override
     public Packet getDescriptionPacket() {
         NBTTagCompound tag = new NBTTagCompound();
-        writePayload(tag);
+        writePayload(tag, "sync");
         return new S35PacketUpdateTileEntity(xCoord, yCoord, zCoord, DESCRIPTION_VERSION, tag);
     }
 
@@ -150,33 +161,53 @@ public class TileConsole extends TileEntity {
     public void onDataPacket(NetworkManager net, S35PacketUpdateTileEntity packet) {
         NBTTagCompound tag = packet.func_148857_g();
         if (tag != null) {
-            readPayload(tag);
+            readPayload(tag, "sync");
         }
     }
 
-    /** 令牌与表写进 NBT，存档与描述包共用同一份。 */
-    private void writePayload(NBTTagCompound tag) {
+    /**
+     * 令牌与表写进 NBT。
+     *
+     * @param tag    目标
+     * @param source 去向：save 为区块存档，sync 为描述包
+     */
+    private void writePayload(NBTTagCompound tag, String source) {
         tag.setString(KEY_ID, consoleId());
         BindingNbt.write(bindings, tag);
-        KernelMod.LOG.info("[bind] write side={} total={}", worldObj != null && worldObj.isRemote, bindings.size());
+        KernelMod.LOG.info(
+            "[bind] write {} side={} te={} at {},{},{} total={}",
+            source,
+            worldObj != null && worldObj.isRemote,
+            System.identityHashCode(this),
+            xCoord,
+            yCoord,
+            zCoord,
+            bindings.size());
     }
 
-    /** 从 NBT 读回令牌与表。 */
-    private void readPayload(NBTTagCompound tag) {
+    /**
+     * 从 NBT 读回令牌与表。
+     *
+     * @param tag    来源
+     * @param source 来源类型：save 为区块存档，sync 为描述包
+     */
+    private void readPayload(NBTTagCompound tag, String source) {
         String stored = tag.getString(KEY_ID);
         if (stored != null && !stored.isEmpty()) {
             consoleId = stored;
         }
         BindingNbt.read(bindings, tag);
         KernelMod.LOG.info(
-            "[bind] read side={} has={} total={}",
+            "[bind] read {} side={} te={} at {},{},{} has={} total={}",
+            source,
             worldObj != null && worldObj.isRemote,
+            System.identityHashCode(this),
+            xCoord,
+            yCoord,
+            zCoord,
             tag.hasKey(BindingNbt.KEY_BINDINGS, 9),
             bindings.size());
-        if (worldObj != null) {
-            // 读档后令牌才确定，补登记一次，避免方块实体先被登记成临时令牌。
-            ConsoleRegistry.register(this);
-        }
+        registerIfServer();
     }
 
     /**
@@ -184,8 +215,7 @@ public class TileConsole extends TileEntity {
      *
      * <p>
      * 单机时客户端与服务端跑在同一个 JVM 里，静态索引是两边共用的；若客户端也登记，
-     * 它会用同一个令牌把服务端的条目顶掉，之后所有改表动作都落到客户端那份副本上，
-     * 表现出来就是「绑定当时能看见，存档里永远是空的」。
+     * 它会用同一个令牌把服务端的条目顶掉，之后按令牌找回来的就不是世界里那个会存档的实例。
      */
     private void registerIfServer() {
         if (worldObj != null && !worldObj.isRemote) {
