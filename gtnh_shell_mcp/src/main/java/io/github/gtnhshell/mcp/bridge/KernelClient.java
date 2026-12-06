@@ -72,7 +72,7 @@ public final class KernelClient {
      * @throws ToolExecutionException 桥不可用或内核抛异常
      */
     public static String listBindings(String console) throws ToolExecutionException {
-        return invoke(cached(cachedListBindings, METHOD_LIST_BINDINGS), console);
+        return invoke(method(METHOD_LIST_BINDINGS), console);
     }
 
     /**
@@ -84,7 +84,7 @@ public final class KernelClient {
      * @throws ToolExecutionException 桥不可用或内核抛异常
      */
     public static String jobStatus(String console, String job) throws ToolExecutionException {
-        return invoke(cached(cachedJobStatus, METHOD_JOB_STATUS), console, job);
+        return invoke(method(METHOD_JOB_STATUS), console, job);
     }
 
     /**
@@ -96,7 +96,7 @@ public final class KernelClient {
      * @throws ToolExecutionException 桥不可用或内核抛异常
      */
     public static String jobCancel(String console, String job) throws ToolExecutionException {
-        return invoke(cached(cachedJobCancel, METHOD_JOB_CANCEL), console, job);
+        return invoke(method(METHOD_JOB_CANCEL), console, job);
     }
 
     /**
@@ -107,7 +107,7 @@ public final class KernelClient {
      * @throws ToolExecutionException 桥不可用或内核抛异常
      */
     public static String jobList(String console) throws ToolExecutionException {
-        return invoke(cached(cachedJobList, METHOD_JOB_LIST), console);
+        return invoke(method(METHOD_JOB_LIST), console);
     }
 
     /**
@@ -146,16 +146,23 @@ public final class KernelClient {
             || "internal_error".equals(code);
     }
 
-    /** 取一个已解析的方法，必要时先解析一次。 */
-    private static Method cached(Method method, String name) throws ToolExecutionException {
+    /** 按名字取一个已解析的方法，必要时先解析一次。 */
+    private static Method method(String name) throws ToolExecutionException {
         resolve();
-        if (cachedListBindings == null && cachedJobStatus == null && cachedJobCancel == null && cachedJobList == null) {
-            throw cachedFailure;
+        Method resolvedMethod;
+        if (METHOD_LIST_BINDINGS.equals(name)) {
+            resolvedMethod = cachedListBindings;
+        } else if (METHOD_JOB_STATUS.equals(name)) {
+            resolvedMethod = cachedJobStatus;
+        } else if (METHOD_JOB_CANCEL.equals(name)) {
+            resolvedMethod = cachedJobCancel;
+        } else {
+            resolvedMethod = cachedJobList;
         }
-        if (method == null) {
+        if (resolvedMethod == null) {
             throw new ToolExecutionException("bridge_mismatch", "kernel bridge has no " + name);
         }
-        return method;
+        return resolvedMethod;
     }
 
     /** 反射查找门面方法，只做一次。 */
