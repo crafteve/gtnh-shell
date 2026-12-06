@@ -20,5 +20,8 @@ public final class OpCode {
     /** 列出某个控制台下活着的与已完成的工单。 */
     public static final int JOB_LIST = 4;
 
+    /** 探一个方块：读结构、内容与运行状态。 */
+    public static final int PROBE = 5;
+
     private OpCode() {}
 }

@@ -1,6 +1,9 @@
 package io.github.gtnhshell.kernel.execution;
 
+import com.google.gson.JsonObject;
+
 import io.github.gtnhshell.kernel.execution.operator.ListBindingsOperator;
+import io.github.gtnhshell.kernel.execution.operator.ProbeOperator;
 
 /**
  * 操作码到操作器的唯一映射。
@@ -18,12 +21,15 @@ public final class OperatorFactory {
      *
      * @param op        操作码
      * @param consoleId 控制台令牌
-     * @return 操作器；不是「要入队」的操作码时为 null
+     * @param args      请求参数，供需要参数的操作用
+     * @return 操作器；不是「要入队」的操作码或参数不全时为 null
      */
-    public static Operator create(int op, String consoleId) {
+    public static Operator create(int op, String consoleId, JsonObject args) {
         switch (op) {
             case OpCode.LIST_BINDINGS:
                 return new ListBindingsOperator(consoleId);
+            case OpCode.PROBE:
+                return ProbeOperator.of(consoleId, args);
             default:
                 return null;
         }

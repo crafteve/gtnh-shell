@@ -38,6 +38,35 @@ public final class KernelBridge {
     }
 
     /**
+     * 探一个方块。
+     *
+     * @param console 控制台令牌
+     * @param target  绑定 id；按坐标探测时传空串
+     * @param dim     坐标探测时的维度
+     * @param x       坐标探测时的 x
+     * @param y       坐标探测时的 y
+     * @param z       坐标探测时的 z
+     * @param depth   详细程度，summary / standard / full
+     * @return 结果 JSON
+     */
+    public static String probe(String console, String target, int dim, int x, int y, int z, String depth) {
+        JsonObject args = new JsonObject();
+        args.addProperty("console", console);
+        if (target != null && !target.isEmpty()) {
+            args.addProperty("target", target);
+        } else {
+            args.addProperty("dim", dim);
+            args.addProperty("x", x);
+            args.addProperty("y", y);
+            args.addProperty("z", z);
+        }
+        if (depth != null && !depth.isEmpty()) {
+            args.addProperty("depth", depth);
+        }
+        return send(OpCode.PROBE, args);
+    }
+
+    /**
      * 查询一张工单。
      *
      * @param console 控制台令牌

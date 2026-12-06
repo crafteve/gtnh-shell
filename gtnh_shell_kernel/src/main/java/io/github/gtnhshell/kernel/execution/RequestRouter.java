@@ -52,7 +52,8 @@ public final class RequestRouter {
         }
         switch (message.op()) {
             case OpCode.LIST_BINDINGS:
-                enqueueListBindings(message, player, args);
+            case OpCode.PROBE:
+                enqueue(message, player, args);
                 break;
             case OpCode.JOB_STATUS:
                 answerJobStatus(message, player, args);
@@ -68,8 +69,8 @@ public final class RequestRouter {
         }
     }
 
-    /** 列绑定表：校验通过就入队，回受理。 */
-    private static void enqueueListBindings(RequestMessage message, EntityPlayerMP player, JsonObject args) {
+    /** 只读操作：校验通过就入队，回受理。 */
+    private static void enqueue(RequestMessage message, EntityPlayerMP player, JsonObject args) {
         String consoleId = string(args, "console");
         if (consoleId == null || consoleId.isEmpty()) {
             reply(player, message.requestId(), ResultJson.failure("bad_argument"));
@@ -95,9 +96,12 @@ public final class RequestRouter {
             reply(player, message.requestId(), ResultJson.failure("busy"));
             return;
         }
-        Operator operator = OperatorFactory.create(message.op(), consoleId);
+        Operator operator = OperatorFactory.create(message.op(), consoleId, args);
         if (operator == null) {
-            reply(player, message.requestId(), ResultJson.failure("bad_op"));
+            reply(
+                player,
+                message.requestId(),
+                ResultJson.failure(message.op() == OpCode.PROBE ? "bad_argument" : "bad_op"));
             return;
         }
         QueueEntry entry = new QueueEntry(message.requestId(), consoleId, player.getCommandSenderName(), operator);

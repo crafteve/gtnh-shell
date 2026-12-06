@@ -42,6 +42,9 @@ public final class KernelClient {
     /** 列工单的方法名。 */
     private static final String METHOD_JOB_LIST = "jobList";
 
+    /** 探方块的方法名。 */
+    private static final String METHOD_PROBE = "probe";
+
     private static final Logger LOG = LogManager.getLogger("gtnh_shell_mcp");
 
     /** 列绑定表的方法。 */
@@ -55,6 +58,9 @@ public final class KernelClient {
 
     /** 列工单的方法。 */
     private static Method cachedJobList;
+
+    /** 探方块的方法。 */
+    private static Method cachedProbe;
 
     /** 解析失败原因，只算一次。 */
     private static ToolExecutionException cachedFailure;
@@ -111,6 +117,24 @@ public final class KernelClient {
     }
 
     /**
+     * 调内核探一个方块。
+     *
+     * @param console 控制台令牌
+     * @param target  绑定 id；按坐标探测时传空串
+     * @param dim     坐标探测时的维度
+     * @param x       坐标探测时的 x
+     * @param y       坐标探测时的 y
+     * @param z       坐标探测时的 z
+     * @param depth   详细程度
+     * @return 内核返回的 JSON 文本
+     * @throws ToolExecutionException 桥不可用或内核抛异常
+     */
+    public static String probe(String console, String target, int dim, int x, int y, int z, String depth)
+        throws ToolExecutionException {
+        return invoke(method(METHOD_PROBE), console, target, dim, x, y, z, depth);
+    }
+
+    /**
      * 把内核返回的 JSON 文本解析成普通表。
      *
      * @param json JSON 文本
@@ -156,8 +180,10 @@ public final class KernelClient {
             resolvedMethod = cachedJobStatus;
         } else if (METHOD_JOB_CANCEL.equals(name)) {
             resolvedMethod = cachedJobCancel;
-        } else {
+        } else if (METHOD_JOB_LIST.equals(name)) {
             resolvedMethod = cachedJobList;
+        } else {
+            resolvedMethod = cachedProbe;
         }
         if (resolvedMethod == null) {
             throw new ToolExecutionException("bridge_mismatch", "kernel bridge has no " + name);
@@ -180,6 +206,15 @@ public final class KernelClient {
             cachedJobStatus = type.getMethod(METHOD_JOB_STATUS, String.class, String.class);
             cachedJobCancel = type.getMethod(METHOD_JOB_CANCEL, String.class, String.class);
             cachedJobList = type.getMethod(METHOD_JOB_LIST, String.class);
+            cachedProbe = type.getMethod(
+                METHOD_PROBE,
+                String.class,
+                String.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                String.class);
             LOG.info("内核桥已找到。");
         } catch (ClassNotFoundException e) {
             cachedFailure = new ToolExecutionException("kernel_absent", "kernel mod is not installed");

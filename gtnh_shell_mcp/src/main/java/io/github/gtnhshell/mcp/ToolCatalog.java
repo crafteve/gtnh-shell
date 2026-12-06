@@ -49,6 +49,9 @@ public final class ToolCatalog {
     /** 列工单工具名。 */
     public static final String JOB_LIST_TOOL = "job_list";
 
+    /** 探方块工具名。 */
+    public static final String RUN_PROBE_TOOL = "run_probe";
+
     /** 检索等待上限，给 MCP 层 5 秒工具超时留余量。 */
     private static final long LOOKUP_TIMEOUT_MILLIS = 4000L;
 
@@ -152,6 +155,26 @@ public final class ToolCatalog {
                 JOB_LIST_TOOL,
                 "List the jobs of one console: still running ones plus results kept in the last 30 minutes.",
                 schema(consoleProperties, Collections.singletonList("console"))));
+        Map<String, Object> probeProperties = new LinkedHashMap<>();
+        probeProperties.put("console", property("string", "Console token (UUID) the probe runs against.", 64));
+        probeProperties.put(
+            "target",
+            property(
+                "string",
+                "Binding id from run_list_bindings. Omit it and pass dim/x/y/z to probe an arbitrary block.",
+                64));
+        probeProperties.put("dim", boundedInteger("Dimension id, only used when target is omitted.", -1000, 1000));
+        probeProperties.put("x", boundedInteger("Block x, only used when target is omitted.", -30000000, 30000000));
+        probeProperties.put("y", boundedInteger("Block y, only used when target is omitted.", -1000, 1000));
+        probeProperties.put("z", boundedInteger("Block z, only used when target is omitted.", -30000000, 30000000));
+        probeProperties.put("depth", property("string", "summary | standard | full. Default standard.", 16));
+        result.add(
+            new ToolDefinition(
+                RUN_PROBE_TOOL,
+                "Probe one block: structure (slot roles, limits, fluid tanks), contents, machine config and live "
+                    + "state (phase, progress, current recipe, check result, shutdown). Read-only. Coverage field tells "
+                    + "how much is known: gt_multiblock | gt_single | inventory | unknown.",
+                schema(probeProperties, Collections.singletonList("console"))));
         return result;
     }
 
@@ -187,6 +210,9 @@ public final class ToolCatalog {
             }
             if (JOB_LIST_TOOL.equals(name)) {
                 return bridgeResult(KernelClient.jobList(requireString(arguments, "console")));
+            }
+            if (RUN_PROBE_TOOL.equals(name)) {
+                return probe(arguments);
             }
             throw new IllegalArgumentException("Unknown tool: " + name);
         };
@@ -245,6 +271,26 @@ public final class ToolCatalog {
         } catch (TimeoutException timeout) {
             throw new ToolExecutionException("timeout", "The lookup queue did not finish before the deadline.");
         }
+    }
+
+    /**
+     * 执行一次方块探测。
+     *
+     * @param arguments 入参
+     * @return 探测结果
+     * @throws ToolExecutionException 参数不合法或传输层失败
+     */
+    private static Map<String, Object> probe(Map<String, Object> arguments) throws ToolExecutionException {
+        String console = requireString(arguments, "console");
+        String target = stringArgument(arguments, "target");
+        int dim = integerArgument(arguments, "dim", 0, -1000, 1000);
+        int x = integerArgument(arguments, "x", 0, -30000000, 30000000);
+        int y = integerArgument(arguments, "y", 0, -1000, 1000);
+        int z = integerArgument(arguments, "z", 0, -30000000, 30000000);
+        String depth = stringArgument(arguments, "depth");
+        return bridgeResult(
+            KernelClient
+                .probe(console, target == null ? "" : target, dim, x, y, z, depth == null ? "standard" : depth));
     }
 
     /**
