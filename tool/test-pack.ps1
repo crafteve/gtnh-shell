@@ -39,7 +39,8 @@ param(
   [switch]$KeepUp,
   [switch]$SkipBuild,
   [switch]$Case,
-  [switch]$Probe
+  [switch]$Probe,
+  [switch]$NoInject
 )
 
 $ErrorActionPreference = 'Stop'
@@ -112,13 +113,26 @@ if (-not $SkipBuild) {
 }
 
 Write-Log '2/5 换 jar'
-$jar = Get-ChildItem -LiteralPath (Join-Path $Root 'gtnh_shell_mcp\build\libs') -Filter 'gtnh_shell_mcp-*.jar' |
-  Where-Object { $_.Name -notlike '*-dev*' -and $_.Name -notlike '*-sources*' } |
-  Select-Object -First 1
-if (-not $jar) { Write-Log '找不到构建产物'; exit 1 }
-Get-ChildItem -LiteralPath $ModsDir -Filter 'gtnh_shell_mcp-*' -ErrorAction SilentlyContinue | Remove-Item -Force
-Copy-Item -LiteralPath $jar.FullName -Destination $ModsDir
-Write-Log ('注入 ' + $jar.Name + '（' + [math]::Round($jar.Length / 1MB, 1) + ' MB），mods 现有 ' + (Get-ChildItem -LiteralPath $ModsDir -Filter '*.jar').Count + ' 个 jar')
+if ($NoInject) {
+  Get-ChildItem -LiteralPath $ModsDir -Filter 'gtnh_shell_*' -ErrorAction SilentlyContinue | Remove-Item -Force
+  Write-Log '2/5 不注入我们的模组（对照实验）'
+} else {
+# 内核是双端模组，客户端也要装：两个 jar 一起注入。
+function Find-BuiltJar([string]$module, [string]$name) {
+  Get-ChildItem -LiteralPath (Join-Path $Root ($module + '\build\libs')) -Filter ($name + '-*.jar') |
+    Where-Object { $_.Name -notlike '*-dev*' -and $_.Name -notlike '*-sources*' } |
+    Select-Object -First 1
+}
+
+$mcpJar = Find-BuiltJar 'gtnh_shell_mcp' 'gtnh_shell_mcp'
+$kernelJar = Find-BuiltJar 'gtnh_shell_kernel' 'gtnh_shell_kernel'
+if (-not $mcpJar) { Write-Log '找不到 mcp 构建产物'; exit 1 }
+if (-not $kernelJar) { Write-Log '找不到 kernel 构建产物'; exit 1 }
+Get-ChildItem -LiteralPath $ModsDir -Filter 'gtnh_shell_*' -ErrorAction SilentlyContinue | Remove-Item -Force
+Copy-Item -LiteralPath $mcpJar.FullName -Destination $ModsDir
+Copy-Item -LiteralPath $kernelJar.FullName -Destination $ModsDir
+Write-Log ('注入 ' + $mcpJar.Name + ' 与 ' + $kernelJar.Name + '，mods 现有 ' + (Get-ChildItem -LiteralPath $ModsDir -Filter '*.jar').Count + ' 个 jar')
+}
 
 Write-Log '3/5 起客户端'
 # 日志按次新建：删掉上一轮的 fml 日志，避免读到旧的 endpoint 行。
@@ -179,7 +193,7 @@ try {
     if ($process.HasExited) { $failed = $true; break }
     $chunk = Read-Increment $FmlLog ([ref]$offset)
     if (-not $chunk) { continue }
-    if (-not $l1 -and $chunk -match 'MCP read-only endpoint') {
+    if (-not $l1 -and ($NoInject -or $chunk -match 'MCP read-only endpoint')) {
       $l1 = $true
       Write-Log '端点就绪 ok'
     }
