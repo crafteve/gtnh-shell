@@ -6,15 +6,19 @@ import net.minecraft.block.material.Material;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
+
+import io.github.gtnhshell.kernel.KernelMod;
 
 /**
  * 控制台方块：工厂里唯一的管理节点。
  *
  * <p>
- * 世界里不画立方体（渲染类型 -1），外观全部由客户端侧的模型渲染器负责；
- * 物品形态同样走模型，所以不再需要单独的平面图标。
+ * 世界里不画立方体（渲染类型 -1），外观全部由客户端侧的模型渲染器负责；物品形态同样走模型。
+ *
+ * <p>
+ * 右键分两种：拿绑定杖时由杖的 {@code onItemUseFirst} 先吃掉，根本走不到这里；
+ * 空手右键则把令牌复制到剪贴板，动作本身在客户端专有类里完成，服务端这边什么都不做。
  */
 public class BlockConsole extends Block implements ITileEntityProvider {
 
@@ -60,8 +64,8 @@ public class BlockConsole extends Block implements ITileEntityProvider {
     @Override
     public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player, int side, float hitX,
         float hitY, float hitZ) {
-        if (!world.isRemote) {
-            player.addChatComponentMessage(new ChatComponentText("控制台：模型已就位，绑定功能还没接。"));
+        if (world.isRemote) {
+            KernelMod.proxy.onConsoleRightClick(world, x, y, z);
         }
         return true;
     }

@@ -1,2 +1,17 @@
 tile.gtnhshell_console.name=Console
 item.gtnhshell_binding_wand.name=Binding Wand
+gtnh_shell_kernel.tooltip.console=Console
+gtnh_shell_kernel.tooltip.count=Bound
+gtnh_shell_kernel.tooltip.hint=Hint
+gtnh_shell_kernel.tooltip.unpaired=Not paired
+gtnh_shell_kernel.tooltip.unavailable=Unavailable
+gtnh_shell_kernel.tooltip.pairHint=Sneak-right-click a console to pair
+gtnh_shell_kernel.tooltip.countUnit=%s
+gtnh_shell_kernel.msg.noConsole=Console not paired
+gtnh_shell_kernel.msg.consoleMissing=Console missing
+gtnh_shell_kernel.msg.badTarget=Invalid target block
+gtnh_shell_kernel.msg.full=Binding table is full
+gtnh_shell_kernel.msg.bound=Bound: %s
+gtnh_shell_kernel.msg.unbound=Unbound: %s
+gtnh_shell_kernel.msg.paired=Paired: %s
+gtnh_shell_kernel.msg.tokenCopied=Copied token: %s

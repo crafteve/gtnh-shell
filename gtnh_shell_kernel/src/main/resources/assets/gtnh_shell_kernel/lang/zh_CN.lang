@@ -1,2 +1,17 @@
 tile.gtnhshell_console.name=控制台
 item.gtnhshell_binding_wand.name=绑定杖
+gtnh_shell_kernel.tooltip.console=控制台
+gtnh_shell_kernel.tooltip.count=绑定数
+gtnh_shell_kernel.tooltip.hint=提示
+gtnh_shell_kernel.tooltip.unpaired=未配对
+gtnh_shell_kernel.tooltip.unavailable=不可用
+gtnh_shell_kernel.tooltip.pairHint=潜行右键控制台配对
+gtnh_shell_kernel.tooltip.countUnit=%s 个
+gtnh_shell_kernel.msg.noConsole=控制台未绑定
+gtnh_shell_kernel.msg.consoleMissing=控制台缺失
+gtnh_shell_kernel.msg.badTarget=目标方块不合法
+gtnh_shell_kernel.msg.full=绑定表已满
+gtnh_shell_kernel.msg.bound=已绑定：%s
+gtnh_shell_kernel.msg.unbound=已解除绑定：%s
+gtnh_shell_kernel.msg.paired=已配对：%s
+gtnh_shell_kernel.msg.tokenCopied=已复制 token：%s
