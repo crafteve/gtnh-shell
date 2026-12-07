@@ -204,8 +204,9 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_LIST_ITEMS_TOOL,
-                "List stored items by source. Directory view (all/bindings) returns one row per source with kind and "
-                    + "total counts; detail view (ae or one binding id) returns items and fluids with paging. Read-only.",
+                "Browse what is stored. target=all|bindings returns one row per source (kind and total counts only); "
+                    + "target=ae or a binding id returns that source's items and fluids with paging. Use this to look "
+                    + "around; to find one specific item use run_find_items instead. Read-only.",
                 schema(listProperties, Collections.singletonList("console"))));
         Map<String, Object> findProperties = new LinkedHashMap<>();
         findProperties.put("console", property("string", "Console token (UUID) the search runs against.", 64));
@@ -226,8 +227,10 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_FIND_ITEMS_TOOL,
-                "Find where an item is stored. Returns matched (kinds in NEI), found (kinds with stock), returned "
-                    + "(entries this page) and a per-item breakdown by source. Read-only.",
+                "Find where an item is and how many there are, across all bound blocks and the ME network. The "
+                    + "query is matched locally (item names, @mod, $ore, r/regex/ or a contract id) and counted on the "
+                    + "server. Returns matched / found / returned plus per-item sources with counts. This is the "
+                    + "default tool for 'where is X'. Read-only.",
                 schema(findProperties, java.util.Arrays.asList("console", "query"))));
         return result;
     }
