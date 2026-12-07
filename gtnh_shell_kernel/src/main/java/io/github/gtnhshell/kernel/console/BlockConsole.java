@@ -63,6 +63,14 @@ public class BlockConsole extends Block implements ITileEntityProvider {
     }
 
     @Override
+    public void onNeighborBlockChange(World world, int x, int y, int z, Block block) {
+        TileEntity tile = world.getTileEntity(x, y, z);
+        if (tile instanceof TileConsole) {
+            ((TileConsole) tile).updateGridState();
+        }
+    }
+
+    @Override
     public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player, int side, float hitX,
         float hitY, float hitZ) {
         if (player.getHeldItem() != null && player.getHeldItem()

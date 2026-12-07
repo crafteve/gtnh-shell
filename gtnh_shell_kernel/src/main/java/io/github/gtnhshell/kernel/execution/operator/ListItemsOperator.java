@@ -95,11 +95,6 @@ public final class ListItemsOperator implements Operator {
         if (payload != null) {
             return Outcome.DONE;
         }
-        if ("ae".equals(target)) {
-            // ME 网络节点还没接入，明确报离线而不是给空列表。
-            failureCode = "ae_offline";
-            return Outcome.FAILED;
-        }
         if (reader == null) {
             reader = new InventoryReader(consoleId, target, merge, nbt);
             if (reader.failureCode() != null) {
@@ -126,7 +121,7 @@ public final class ListItemsOperator implements Operator {
     private String project() {
         boolean directory = "all".equals(target) || "bindings".equals(target);
         if (directory) {
-            return InventoryJson.directory(target, channel, reader.sources(), offset, limit)
+            return InventoryJson.directory(target, channel, reader.sources(), offset, limit, reader.warnings())
                 .toString();
         }
         if (reader.sources()

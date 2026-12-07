@@ -40,15 +40,16 @@ public final class InventoryJson {
     /**
      * 目录视图。
      *
-     * @param target  目标参数原值
-     * @param channel 通道
-     * @param sources 全部来源
-     * @param offset  偏移
-     * @param limit   每页条数
+     * @param target   目标参数原值
+     * @param channel  通道
+     * @param sources  全部来源
+     * @param offset   偏移
+     * @param limit    每页条数
+     * @param warnings 非致命提示
      * @return JSON
      */
     public static JsonObject directory(String target, String channel, List<InventorySource> sources, int offset,
-        int limit) {
+        int limit, List<String> warnings) {
         int pageLimit = clampLimit(limit, DIRECTORY_DEFAULT_LIMIT);
         int from = Math.min(offset, sources.size());
         int to = Math.min(from + pageLimit, sources.size());
@@ -84,7 +85,13 @@ public final class InventoryJson {
             array.add(item);
         }
         root.add("sources", array);
-        root.add("warnings", new JsonArray());
+        JsonArray warningArray = new JsonArray();
+        if (warnings != null) {
+            for (String warning : warnings) {
+                warningArray.add(new com.google.gson.JsonPrimitive(warning));
+            }
+        }
+        root.add("warnings", warningArray);
         return root;
     }
 

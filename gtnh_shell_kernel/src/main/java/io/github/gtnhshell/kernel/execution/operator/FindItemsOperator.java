@@ -152,10 +152,6 @@ public final class FindItemsOperator implements Operator {
         if (payload != null) {
             return Outcome.DONE;
         }
-        if ("ae".equals(target)) {
-            failureCode = "ae_offline";
-            return Outcome.FAILED;
-        }
         if (reader == null) {
             reader = new InventoryReader(consoleId, target, merge, nbt);
             if (reader.failureCode() != null) {

@@ -10,7 +10,14 @@ import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.ForgeDirection;
 
+import appeng.api.networking.IGridNode;
+import appeng.api.util.AECableType;
+import appeng.api.util.DimensionalCoord;
+import appeng.me.helpers.AENetworkProxy;
+import appeng.me.helpers.IGridProxyable;
+import io.github.gtnhshell.kernel.ae.ConsoleGrid;
 import io.github.gtnhshell.kernel.identity.BlockIdentity;
 import io.github.gtnhshell.kernel.identity.IdentityReader;
 import io.github.gtnhshell.kernel.identity.NameBuilder;
@@ -30,7 +37,7 @@ import io.github.gtnhshell.kernel.identity.NameBuilder;
  * 客户端也会有一份同样的方块实体：区块数据本来就带方块实体 NBT，表跟着区块一起到；
  * 服务端改表后再由原版描述包增量推送。整条链路不需要任何自定义网络包。
  */
-public class TileConsole extends TileEntity {
+public class TileConsole extends TileEntity implements IGridProxyable {
 
     /** 令牌在 NBT 里的键名。 */
     public static final String KEY_ID = "consoleId";
@@ -43,6 +50,9 @@ public class TileConsole extends TileEntity {
 
     /** 绑定表。 */
     private final BindingTable bindings = new BindingTable();
+
+    /** ME 网格节点，首次需要时创建；它是可选能力，不接线也不影响其余功能。 */
+    private ConsoleGrid grid;
 
     /**
      * 控制台身份令牌，首次访问时生成并存档。
@@ -172,22 +182,90 @@ public class TileConsole extends TileEntity {
         return IdentityReader.of(world.getTileEntity(binding.x(), binding.y(), binding.z()));
     }
 
+    /**
+     * ME 网格节点。
+     *
+     * @return 节点包装
+     */
+    public ConsoleGrid grid() {
+        if (grid == null) {
+            grid = new ConsoleGrid(this);
+        }
+        return grid;
+    }
+
+    /**
+     * 邻居变化时让 AE 网络重新评估连接。
+     *
+     * <p>
+     * 线缆接上或拆掉不会自动通知节点，必须由方块显式转达。
+     */
+    public void updateGridState() {
+        if (grid == null) {
+            return;
+        }
+        IGridNode node = grid.node();
+        if (node != null) {
+            node.updateState();
+        }
+    }
+
+    @Override
+    public AENetworkProxy getProxy() {
+        return grid().proxy();
+    }
+
+    @Override
+    public DimensionalCoord getLocation() {
+        return new DimensionalCoord(this);
+    }
+
+    @Override
+    public void gridChanged() {
+        // 网络状态变化不需要额外处理；读取时现查。
+    }
+
+    @Override
+    public IGridNode getGridNode(ForgeDirection direction) {
+        return grid().node();
+    }
+
+    @Override
+    public AECableType getCableConnectionType(ForgeDirection direction) {
+        return AECableType.SMART;
+    }
+
+    @Override
+    public void securityBreak() {
+        // 控制台不持有网络权限，被安全终端踢下线时无需额外动作。
+    }
+
     @Override
     public void validate() {
         super.validate();
         registerIfServer();
+        grid().proxy()
+            .validate();
     }
 
     @Override
     public void onChunkUnload() {
         // 区块卸载时原版只调 onChunkUnload，不会调 invalidate，这里必须自己注销。
         ConsoleRegistry.unregister(this);
+        if (grid != null) {
+            grid.proxy()
+                .onChunkUnload();
+        }
         super.onChunkUnload();
     }
 
     @Override
     public void invalidate() {
         ConsoleRegistry.unregister(this);
+        if (grid != null) {
+            grid.proxy()
+                .invalidate();
+        }
         super.invalidate();
     }
 
@@ -195,12 +273,18 @@ public class TileConsole extends TileEntity {
     public void writeToNBT(NBTTagCompound tag) {
         super.writeToNBT(tag);
         writePayload(tag);
+        if (grid != null) {
+            grid.proxy()
+                .writeToNBT(tag);
+        }
     }
 
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
         readPayload(tag);
+        grid().proxy()
+            .readFromNBT(tag);
     }
 
     @Override

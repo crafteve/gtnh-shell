@@ -8,6 +8,7 @@ import java.util.Map;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 
+import io.github.gtnhshell.kernel.ae.AeStorageReader;
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
 import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
@@ -17,7 +18,7 @@ import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Hatch;
 
 /**
- * 把绑定表里的方块一个个读成库存来源。
+ * 把绑定表里的方块与 ME 网络读成库存来源。
  *
  * <p>
  * 分片推进：每次 {@link #step} 只处理固定数量的来源，剩下的留给下一 tick。200 个绑定的存档
@@ -27,6 +28,10 @@ import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Hatch;
  * 读取复用探针那一层：{@link BlockReader} 已经知道「哪些槽算库存」（容器的全部槽、单方块机器的
  * 输入与输出、多方块各仓的内容），这里只做两件事——把多方块的仓拼起来，再交给
  * {@link SlotAggregator} 聚合。
+ *
+ * <p>
+ * ME 网络是可选来源：目标包含它但节点不活跃时不算失败，只在 {@link #warnings()} 里记一笔；
+ * 目标只要 ME 网络时才报 {@code ae_offline}。
  */
 public final class InventoryReader {
 
@@ -42,14 +47,26 @@ public final class InventoryReader {
     /** 是否按 NBT 拆组。 */
     private final boolean nbt;
 
-    /** 待读的来源。 */
+    /** 是否要读 ME 网络。 */
+    private final boolean withAe;
+
+    /** 待读的绑定来源。 */
     private final List<NamedBinding> pending = new ArrayList<>();
 
-    /** 已读出的来源。 */
+    /** 已读出的绑定来源。 */
     private final List<InventorySource> sources = new ArrayList<>();
+
+    /** 非致命提示。 */
+    private final List<String> warnings = new ArrayList<>();
 
     /** 读世界的游标。 */
     private int cursor;
+
+    /** ME 网络读过没有。 */
+    private boolean aeDone;
+
+    /** ME 网络来源；离线时为 null。 */
+    private InventorySource aeSource;
 
     /** 失败码，非空表示这次读取作废。 */
     private String failureCode;
@@ -58,7 +75,7 @@ public final class InventoryReader {
      * 构造。
      *
      * @param consoleId 控制台令牌
-     * @param target    all / bindings / 单个绑定 id
+     * @param target    all / bindings / ae / 单个绑定 id
      * @param merge     是否合并同名物品
      * @param nbt       是否按 NBT 拆组
      */
@@ -66,23 +83,27 @@ public final class InventoryReader {
         this.consoleId = consoleId;
         this.merge = merge;
         this.nbt = nbt;
+        String normalized = target == null || target.isEmpty() ? "all" : target;
+        this.withAe = "all".equals(normalized) || "ae".equals(normalized);
         TileConsole console = ConsoleRegistry.find(consoleId);
         if (console == null) {
             failureCode = "console_not_loaded";
             return;
         }
-        List<NamedBinding> all = console.namedBindings();
-        if (target == null || target.isEmpty() || "all".equals(target) || "bindings".equals(target)) {
-            pending.addAll(all);
-        } else {
-            for (NamedBinding binding : all) {
-                if (binding.id()
-                    .equals(target)) {
-                    pending.add(binding);
+        if (!"ae".equals(normalized)) {
+            List<NamedBinding> all = console.namedBindings();
+            if ("all".equals(normalized) || "bindings".equals(normalized)) {
+                pending.addAll(all);
+            } else {
+                for (NamedBinding binding : all) {
+                    if (binding.id()
+                        .equals(normalized)) {
+                        pending.add(binding);
+                    }
                 }
-            }
-            if (pending.isEmpty()) {
-                failureCode = "bad_target";
+                if (pending.isEmpty()) {
+                    failureCode = "bad_target";
+                }
             }
         }
     }
@@ -97,12 +118,21 @@ public final class InventoryReader {
     }
 
     /**
+     * 非致命提示，如 {@code ae_offline}。
+     *
+     * @return 提示列表
+     */
+    public List<String> warnings() {
+        return warnings;
+    }
+
+    /**
      * 还有没有没读完的来源。
      *
      * @return 还有为 true
      */
     public boolean hasMore() {
-        return failureCode == null && cursor < pending.size();
+        return failureCode == null && (!aeDone || cursor < pending.size());
     }
 
     /**
@@ -119,6 +149,17 @@ public final class InventoryReader {
             failureCode = "console_not_loaded";
             return true;
         }
+        if (withAe && !aeDone) {
+            aeDone = true;
+            aeSource = AeStorageReader.read(console.grid(), nbt);
+            if (aeSource == null) {
+                warnings.add("ae_offline");
+                if (pending.isEmpty()) {
+                    failureCode = "ae_offline";
+                    return true;
+                }
+            }
+        }
         World world = console.getWorldObj();
         if (world == null) {
             failureCode = "console_not_loaded";
@@ -130,19 +171,25 @@ public final class InventoryReader {
             cursor++;
             processed++;
         }
-        return cursor >= pending.size();
+        return !hasMore();
     }
 
     /**
-     * 已读出的来源，按绑定顺序。
+     * 全部来源：ME 网络在前，绑定按插入顺序。
      *
      * @return 来源列表
      */
     public List<InventorySource> sources() {
-        return sources;
+        if (aeSource == null) {
+            return sources;
+        }
+        List<InventorySource> all = new ArrayList<>(sources.size() + 1);
+        all.add(aeSource);
+        all.addAll(sources);
+        return all;
     }
 
-    /** 读一个来源。 */
+    /** 读一个绑定来源。 */
     private InventorySource read(World world, NamedBinding binding) {
         TileEntity tile = world.getTileEntity(binding.x(), binding.y(), binding.z());
         if (tile == null) {
