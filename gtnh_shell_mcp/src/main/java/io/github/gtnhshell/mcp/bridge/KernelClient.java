@@ -371,8 +371,17 @@ public final class KernelClient {
         }
         if (primitive.isNumber()) {
             double value = primitive.getAsDouble();
-            if (value == Math.rint(value) && Math.abs(value) < 2_000_000_000D) {
-                return (int) value;
+            if (value == Math.rint(value)) {
+                // 整数一律按 long 取回：AE 单种数量可能远超 int，先转 double 会丢精度。
+                try {
+                    long exact = primitive.getAsLong();
+                    if (exact >= Integer.MIN_VALUE && exact <= Integer.MAX_VALUE) {
+                        return (int) exact;
+                    }
+                    return exact;
+                } catch (NumberFormatException ignored) {
+                    // 科学计数法之外的非整数形式，退回 double。
+                }
             }
             return value;
         }
