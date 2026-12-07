@@ -45,6 +45,9 @@ public final class KernelClient {
     /** 探方块的方法名。 */
     private static final String METHOD_PROBE = "probe";
 
+    /** 列库存的方法名。 */
+    private static final String METHOD_LIST_ITEMS = "listItems";
+
     private static final Logger LOG = LogManager.getLogger("gtnh_shell_mcp");
 
     /** 列绑定表的方法。 */
@@ -61,6 +64,9 @@ public final class KernelClient {
 
     /** 探方块的方法。 */
     private static Method cachedProbe;
+
+    /** 列库存的方法。 */
+    private static Method cachedListItems;
 
     /** 解析失败原因，只算一次。 */
     private static ToolExecutionException cachedFailure;
@@ -135,6 +141,32 @@ public final class KernelClient {
     }
 
     /**
+     * 调内核列库存。
+     *
+     * @param console 控制台令牌
+     * @param target  all / bindings / ae / 绑定 id
+     * @param channel item / fluid / all
+     * @param merge   是否合并同名物品
+     * @param nbt     是否按 NBT 拆组
+     * @param offset  分页偏移
+     * @param limit   每页条数
+     * @return 内核返回的 JSON 文本
+     * @throws ToolExecutionException 桥不可用或内核抛异常
+     */
+    public static String listItems(String console, String target, String channel, boolean merge, boolean nbt,
+        int offset, int limit) throws ToolExecutionException {
+        return invoke(
+            method(METHOD_LIST_ITEMS),
+            console,
+            target == null ? "" : target,
+            channel == null ? "" : channel,
+            merge,
+            nbt,
+            offset,
+            limit);
+    }
+
+    /**
      * 把内核返回的 JSON 文本解析成普通表。
      *
      * @param json JSON 文本
@@ -182,8 +214,12 @@ public final class KernelClient {
             resolvedMethod = cachedJobCancel;
         } else if (METHOD_JOB_LIST.equals(name)) {
             resolvedMethod = cachedJobList;
-        } else {
+        } else if (METHOD_PROBE.equals(name)) {
             resolvedMethod = cachedProbe;
+        } else if (METHOD_LIST_ITEMS.equals(name)) {
+            resolvedMethod = cachedListItems;
+        } else {
+            resolvedMethod = null;
         }
         if (resolvedMethod == null) {
             throw new ToolExecutionException("bridge_mismatch", "kernel bridge has no " + name);
@@ -215,6 +251,15 @@ public final class KernelClient {
                 int.class,
                 int.class,
                 String.class);
+            cachedListItems = type.getMethod(
+                METHOD_LIST_ITEMS,
+                String.class,
+                String.class,
+                String.class,
+                boolean.class,
+                boolean.class,
+                int.class,
+                int.class);
             LOG.info("内核桥已找到。");
         } catch (ClassNotFoundException e) {
             cachedFailure = new ToolExecutionException("kernel_absent", "kernel mod is not installed");

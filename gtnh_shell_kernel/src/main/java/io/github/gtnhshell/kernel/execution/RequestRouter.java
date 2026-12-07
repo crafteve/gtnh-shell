@@ -53,6 +53,7 @@ public final class RequestRouter {
         switch (message.op()) {
             case OpCode.LIST_BINDINGS:
             case OpCode.PROBE:
+            case OpCode.LIST_ITEMS:
                 enqueue(message, player, args);
                 break;
             case OpCode.JOB_STATUS:
@@ -98,10 +99,7 @@ public final class RequestRouter {
         }
         Operator operator = OperatorFactory.create(message.op(), consoleId, args);
         if (operator == null) {
-            reply(
-                player,
-                message.requestId(),
-                ResultJson.failure(message.op() == OpCode.PROBE ? "bad_argument" : "bad_op"));
+            reply(player, message.requestId(), ResultJson.failure(isQueueOp(message.op()) ? "bad_argument" : "bad_op"));
             return;
         }
         QueueEntry entry = new QueueEntry(message.requestId(), consoleId, player.getCommandSenderName(), operator);
@@ -195,6 +193,20 @@ public final class RequestRouter {
         root.addProperty("completedCount", completedArray.size());
         root.add("completed", completedArray);
         reply(player, message.requestId(), root.toString());
+    }
+
+    /**
+     * 该操作码是否由操作器完成。
+     *
+     * <p>
+     * 用于区分失败原因：入队类操作器为 null 说明参数没通过校验，其余操作码为 null 说明
+     * 客户端发了个未知操作。
+     *
+     * @param op 操作码
+     * @return 由操作器完成为 true
+     */
+    private static boolean isQueueOp(int op) {
+        return op == OpCode.LIST_BINDINGS || op == OpCode.PROBE || op == OpCode.LIST_ITEMS;
     }
 
     /** 发一条结果回去。 */

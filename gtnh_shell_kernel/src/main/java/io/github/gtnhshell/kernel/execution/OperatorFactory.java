@@ -3,6 +3,7 @@ package io.github.gtnhshell.kernel.execution;
 import com.google.gson.JsonObject;
 
 import io.github.gtnhshell.kernel.execution.operator.ListBindingsOperator;
+import io.github.gtnhshell.kernel.execution.operator.ListItemsOperator;
 import io.github.gtnhshell.kernel.execution.operator.ProbeOperator;
 
 /**
@@ -30,6 +31,8 @@ public final class OperatorFactory {
                 return new ListBindingsOperator(consoleId);
             case OpCode.PROBE:
                 return ProbeOperator.of(consoleId, args);
+            case OpCode.LIST_ITEMS:
+                return ListItemsOperator.of(consoleId, args);
             default:
                 return null;
         }

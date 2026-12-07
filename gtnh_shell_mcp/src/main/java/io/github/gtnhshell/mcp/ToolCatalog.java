@@ -55,6 +55,9 @@ public final class ToolCatalog {
     /** 探方块工具名。 */
     public static final String RUN_PROBE_TOOL = "run_probe";
 
+    /** 列库存工具名。 */
+    public static final String RUN_LIST_ITEMS_TOOL = "run_list_items";
+
     /** 检索等待上限，给 MCP 层 5 秒工具超时留余量。 */
     private static final long LOOKUP_TIMEOUT_MILLIS = 4000L;
 
@@ -178,6 +181,26 @@ public final class ToolCatalog {
                     + "state (phase, progress, current recipe, check result, shutdown). Read-only. Coverage field tells "
                     + "how much is known: gt_multiblock | gt_single | inventory | unknown.",
                 schema(probeProperties, Collections.singletonList("console"))));
+        Map<String, Object> listProperties = new LinkedHashMap<>();
+        listProperties.put("console", property("string", "Console token (UUID) the inventory read runs against.", 64));
+        listProperties.put(
+            "target",
+            property(
+                "string",
+                "all (default) | bindings | ae | a binding id. Directory view for all/bindings, detail view otherwise.",
+                64));
+        listProperties.put("channel", property("string", "item | fluid | all. Default all.", 8));
+        listProperties.put("merge", property("boolean", "Merge same item across slots. Default true.", 0));
+        listProperties.put("nbt", property("boolean", "Split entries by NBT token. Default false.", 0));
+        listProperties.put("offset", boundedInteger("Entry offset, detail view only.", 0, 1_000_000));
+        listProperties
+            .put("limit", boundedInteger("Entries per page (default 20 directory / 50 detail, max 200).", 0, 200));
+        result.add(
+            new ToolDefinition(
+                RUN_LIST_ITEMS_TOOL,
+                "List stored items by source. Directory view (all/bindings) returns one row per source with kind and "
+                    + "total counts; detail view (ae or one binding id) returns items and fluids with paging. Read-only.",
+                schema(listProperties, Collections.singletonList("console"))));
         return result;
     }
 
@@ -216,6 +239,17 @@ public final class ToolCatalog {
             }
             if (RUN_PROBE_TOOL.equals(name)) {
                 return probe(arguments);
+            }
+            if (RUN_LIST_ITEMS_TOOL.equals(name)) {
+                return bridgeResult(
+                    KernelClient.listItems(
+                        requireString(arguments, "console"),
+                        stringArgument(arguments, "target"),
+                        stringArgument(arguments, "channel"),
+                        booleanArgument(arguments, "merge", true),
+                        booleanArgument(arguments, "nbt", false),
+                        integerArgument(arguments, "offset", 0, 0, 1_000_000),
+                        integerArgument(arguments, "limit", 0, 0, 200)));
             }
             throw new IllegalArgumentException("Unknown tool: " + name);
         };
@@ -339,6 +373,19 @@ public final class ToolCatalog {
     private static String stringArgument(Map<String, Object> arguments, String name) {
         Object value = arguments.get(name);
         return value instanceof String string ? string : null;
+    }
+
+    /**
+     * 取一个布尔参数。
+     *
+     * @param arguments 入参
+     * @param name      参数名
+     * @param fallback  缺省值
+     * @return 参数值
+     */
+    private static boolean booleanArgument(Map<String, Object> arguments, String name, boolean fallback) {
+        Object value = arguments.get(name);
+        return value instanceof Boolean flag ? flag : fallback;
     }
 
     /**

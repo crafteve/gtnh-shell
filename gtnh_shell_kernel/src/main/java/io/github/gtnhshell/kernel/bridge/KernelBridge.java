@@ -67,6 +67,35 @@ public final class KernelBridge {
     }
 
     /**
+     * 列库存：目录视图或某个来源的明细。
+     *
+     * @param console 控制台令牌
+     * @param target  all / bindings / ae / 绑定 id
+     * @param channel item / fluid / all
+     * @param merge   是否合并同名物品
+     * @param nbt     是否按 NBT 拆组
+     * @param offset  分页偏移
+     * @param limit   每页条数，0 表示用默认值
+     * @return 结果 JSON
+     */
+    public static String listItems(String console, String target, String channel, boolean merge, boolean nbt,
+        int offset, int limit) {
+        JsonObject args = new JsonObject();
+        args.addProperty("console", console);
+        if (target != null && !target.isEmpty()) {
+            args.addProperty("target", target);
+        }
+        if (channel != null && !channel.isEmpty()) {
+            args.addProperty("channel", channel);
+        }
+        args.addProperty("merge", merge);
+        args.addProperty("nbt", nbt);
+        args.addProperty("offset", offset);
+        args.addProperty("limit", limit);
+        return send(OpCode.LIST_ITEMS, args);
+    }
+
+    /**
      * 查询一张工单。
      *
      * @param console 控制台令牌

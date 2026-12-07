@@ -23,5 +23,8 @@ public final class OpCode {
     /** 探一个方块：读结构、内容与运行状态。 */
     public static final int PROBE = 5;
 
+    /** 列库存：目录视图或某个来源的明细。 */
+    public static final int LIST_ITEMS = 6;
+
     private OpCode() {}
 }
