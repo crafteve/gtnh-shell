@@ -62,18 +62,24 @@ public record BlockSnapshot(Target target, BlockInfo block, Coverage coverage, S
      * @param fluidId   流体 id
      * @param fluidName 流体显示名
      * @param amount    流体量
+     * @param nbt       NBT token；没有 NBT 时为 null，探针投影不输出这个字段
      */
     public record Content(String itemId, String itemName, Integer count, String fluidId, String fluidName,
-        Integer amount) {
+        Integer amount, String nbt) {
 
         /** 物品内容。 */
         public static Content item(String id, String name, int count) {
-            return new Content(id, name, count, null, null, null);
+            return new Content(id, name, count, null, null, null, null);
+        }
+
+        /** 物品内容，带 NBT token。 */
+        public static Content item(String id, String name, int count, String nbt) {
+            return new Content(id, name, count, null, null, null, nbt);
         }
 
         /** 流体内容。 */
         public static Content fluid(String id, String name, int amount) {
-            return new Content(null, null, null, id, name, amount);
+            return new Content(null, null, null, id, name, amount, null);
         }
     }
 
