@@ -7,8 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
+import net.minecraft.util.StatCollector;
+
 import io.github.gtnhshell.mcp.bridge.KernelClient;
 import io.github.gtnhshell.mcp.lookup.ItemLookup;
+import io.github.gtnhshell.mcp.lookup.Localizer;
 import io.github.gtnhshell.mcp.lookup.LookupQueue;
 import io.github.gtnhshell.mcp.lookup.RecipeDirection;
 import io.github.gtnhshell.mcp.lookup.RecipeLookup;
@@ -306,7 +309,8 @@ public final class ToolCatalog {
         if (code instanceof String && KernelClient.isTransportCode((String) code)) {
             throw new ToolExecutionException((String) code, "kernel bridge failed: " + code);
         }
-        return result;
+        // 内核按服务端语言给名字，这里按 nameKey 重翻成本地语言；翻不出来保留原名。
+        return Localizer.apply(result, StatCollector::translateToLocal);
     }
 
     /**
