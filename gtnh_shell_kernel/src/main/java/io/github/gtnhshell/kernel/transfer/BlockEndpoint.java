@@ -153,20 +153,19 @@ public final class BlockEndpoint implements IEndpoint {
     @Override
     public FluidStack takeFluid(MoveRequest request, String key, int amount) {
         Fluid fluid = fluidOf(request.itemId());
-        if (fluid == null || amount <= 0) {
+        IFluidHandler handler = handlerOf(key);
+        if (fluid == null || amount <= 0 || handler == null) {
             return null;
         }
         FluidStack wanted = new FluidStack(fluid, amount);
-        for (IFluidHandler handler : handlers()) {
-            for (ForgeDirection side : sides()) {
-                try {
-                    FluidStack got = handler.drain(side, wanted, true);
-                    if (got != null && got.amount > 0) {
-                        return got;
-                    }
-                } catch (RuntimeException ignored) {
-                    // 有些实现只认特定面，换个面继续。
+        for (ForgeDirection side : sides()) {
+            try {
+                FluidStack got = handler.drain(side, wanted, true);
+                if (got != null && got.amount > 0) {
+                    return got;
                 }
+            } catch (RuntimeException ignored) {
+                // 有些实现只认特定面，换个面继续。
             }
         }
         return null;
@@ -174,19 +173,18 @@ public final class BlockEndpoint implements IEndpoint {
 
     @Override
     public int putFluid(String key, FluidStack stack) {
-        if (stack == null || stack.amount <= 0) {
+        IFluidHandler handler = handlerOf(key);
+        if (stack == null || stack.amount <= 0 || handler == null) {
             return 0;
         }
-        for (IFluidHandler handler : handlers()) {
-            for (ForgeDirection side : sides()) {
-                try {
-                    int accepted = handler.fill(side, stack, true);
-                    if (accepted > 0) {
-                        return accepted;
-                    }
-                } catch (RuntimeException ignored) {
-                    // 同上。
+        for (ForgeDirection side : sides()) {
+            try {
+                int accepted = handler.fill(side, stack, true);
+                if (accepted > 0) {
+                    return accepted;
                 }
+            } catch (RuntimeException ignored) {
+                // 同上。
             }
         }
         return 0;
@@ -263,13 +261,39 @@ public final class BlockEndpoint implements IEndpoint {
         return new EndpointView(binding.id(), binding.name(), true, null, positions);
     }
 
-    /** 流体视图：整端聚合。 */
+    /** 流体视图：按仓给位置，单方块整端一个位置。 */
     private EndpointView fluidView(MoveRequest request, boolean asTarget) {
+        List<EndpointView.Position> positions = new ArrayList<>();
+        IMetaTileEntity machine = metaOf(tile);
+        if (machine instanceof MTEMultiBlockBase multi) {
+            if (!Boolean.TRUE.equals(Reflect.boolField(multi, "mMachine"))) {
+                return EndpointView.missing(binding.id(), binding.name(), "not_formed");
+            }
+            for (Hatched hatch : hatches(multi)) {
+                boolean usable = asTarget ? hatch.inputHatch() : hatch.inputHatch() || hatch.outputHatch();
+                if (!usable) {
+                    continue;
+                }
+                IFluidHandler handler = handlerOf(hatch.hatch());
+                if (handler == null) {
+                    continue;
+                }
+                addFluidPosition(positions, "h" + hatch.index(), handler, request, asTarget);
+            }
+        } else if (tile instanceof IFluidHandler handler) {
+            addFluidPosition(positions, "fluid", handler, request, asTarget);
+        }
+        return new EndpointView(binding.id(), binding.name(), true, null, positions);
+    }
+
+    /** 一个流体容器摊成一个位置。 */
+    private void addFluidPosition(List<EndpointView.Position> positions, String key, IFluidHandler handler,
+        MoveRequest request, boolean asTarget) {
         long existing = 0L;
         long capacity = 0L;
         Content sample = null;
         Content foreign = null;
-        for (FluidTankInfo tank : tanks()) {
+        for (FluidTankInfo tank : tanksOf(handler)) {
             if (tank == null) {
                 continue;
             }
@@ -296,8 +320,7 @@ public final class BlockEndpoint implements IEndpoint {
         // 一个匹配的都没有、罐里却装着别的液体：把那个内容带上，规划层据此报 fluid_mismatch，
         // 而不是含糊地报「装满了」。
         Content hint = sample != null ? sample : foreign;
-        EndpointView.Position position = EndpointView.fluid("fluid", existing, asTarget ? capacity : 0L, hint);
-        return new EndpointView(binding.id(), binding.name(), true, null, List.of(position));
+        positions.add(EndpointView.fluid(key, existing, asTarget ? capacity : 0L, hint));
     }
 
     /** 摊一段槽位。 */
@@ -385,44 +408,58 @@ public final class BlockEndpoint implements IEndpoint {
         }
     }
 
-    /** 端点涉及的流体容器。 */
-    private List<IFluidHandler> handlers() {
-        List<IFluidHandler> handlers = new ArrayList<>();
-        IMetaTileEntity machine = metaOf(tile);
-        if (machine instanceof MTEMultiBlockBase multi) {
-            for (Hatched hatch : hatches(multi)) {
-                if (!hatch.inputHatch() && !hatch.outputHatch()) {
-                    continue;
-                }
-                Object hatchTile = hatch.hatch()
-                    .getBaseMetaTileEntity();
-                if (hatchTile instanceof IFluidHandler handler) {
-                    handlers.add(handler);
-                }
-            }
-        } else if (tile instanceof IFluidHandler handler) {
-            handlers.add(handler);
+    /** 按位置键取一个流体容器：h1 是多方块的仓，fluid 是单方块/储罐的整端。 */
+    private IFluidHandler handlerOf(String key) {
+        resolve();
+        if (tile == null || key == null || key.isEmpty()) {
+            return null;
         }
-        return handlers;
+        if ("fluid".equals(key)) {
+            return tile instanceof IFluidHandler handler ? handler : null;
+        }
+        int index;
+        try {
+            index = Integer.parseInt(key.startsWith("h") ? key.substring(1) : key);
+        } catch (RuntimeException e) {
+            return null;
+        }
+        IMetaTileEntity machine = metaOf(tile);
+        if (!(machine instanceof MTEMultiBlockBase multi)) {
+            return null;
+        }
+        List<Hatched> all = hatches(multi);
+        if (index < 0 || index >= all.size()) {
+            return null;
+        }
+        return handlerOf(
+            all.get(index)
+                .hatch());
     }
 
-    /** 端点涉及的罐信息。 */
-    private List<FluidTankInfo> tanks() {
+    /** 仓自己的流体容器。 */
+    private static IFluidHandler handlerOf(MetaTileEntity hatch) {
+        if (hatch == null) {
+            return null;
+        }
+        Object hatchTile = hatch.getBaseMetaTileEntity();
+        return hatchTile instanceof IFluidHandler handler ? handler : null;
+    }
+
+    /** 一个容器的罐信息。 */
+    private static List<FluidTankInfo> tanksOf(IFluidHandler handler) {
         List<FluidTankInfo> tanks = new ArrayList<>();
-        for (IFluidHandler handler : handlers()) {
-            try {
-                FluidTankInfo[] info = handler.getTankInfo(ForgeDirection.UNKNOWN);
-                if (info == null) {
-                    continue;
-                }
-                for (FluidTankInfo tank : info) {
-                    if (tank != null) {
-                        tanks.add(tank);
-                    }
-                }
-            } catch (RuntimeException ignored) {
-                // 单个容器读不到不影响其它仓。
+        try {
+            FluidTankInfo[] info = handler.getTankInfo(ForgeDirection.UNKNOWN);
+            if (info == null) {
+                return tanks;
             }
+            for (FluidTankInfo tank : info) {
+                if (tank != null) {
+                    tanks.add(tank);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // 读不到就当作没有罐。
         }
         return tanks;
     }

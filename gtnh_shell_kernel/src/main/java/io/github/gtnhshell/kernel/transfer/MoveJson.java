@@ -6,6 +6,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
+import io.github.gtnhshell.kernel.quantity.Quantity;
+
 /**
  * 搬运结果的 JSON 投影：只拼装，不做判断。
  *
@@ -43,8 +45,8 @@ public final class MoveJson {
             item.addProperty("nbt", request.nbt());
         }
         root.add("item", item);
-        root.addProperty("moved", result.moved());
-        root.addProperty("sourceLeft", result.sourceLeft());
+        root.add("moved", Quantity.json(result.moved()));
+        root.add("sourceLeft", Quantity.json(result.sourceLeft()));
         addSteps(root, request, result.steps(), request.stepsLimit());
         return root;
     }
@@ -60,9 +62,9 @@ public final class MoveJson {
      */
     public static JsonObject failure(String code, long requested, long available, long capacity) {
         JsonObject root = new JsonObject();
-        root.addProperty("requested", requested);
-        root.addProperty("available", available);
-        root.addProperty("capacity", capacity);
+        root.add("requested", Quantity.json(requested));
+        root.add("available", Quantity.json(available));
+        root.add("capacity", Quantity.json(capacity));
         return root;
     }
 
@@ -92,8 +94,14 @@ public final class MoveJson {
     private static JsonObject stepJson(MoveRequest request, MovePlan.Step step) {
         JsonObject json = new JsonObject();
         if (request.fluid()) {
-            // 流体端点是整端聚合的，没有可指的罐，也就不给罐位字段。
-            json.addProperty("amount", step.amount());
+            // 流体按仓寻址：多方块的键是 h1 这种仓号，单方块是 fluid。只有仓号才值得写出来。
+            if (!AE.equals(request.fromId()) && isHatch(step.fromKey())) {
+                json.addProperty("fromHatch", step.fromKey());
+            }
+            if (!AE.equals(request.toId()) && isHatch(step.toKey())) {
+                json.addProperty("toHatch", step.toKey());
+            }
+            json.add("amount", Quantity.json(step.amount()));
             return json;
         }
         if (!AE.equals(request.fromId())) {
@@ -102,8 +110,13 @@ public final class MoveJson {
         if (!AE.equals(request.toId())) {
             json.addProperty("toSlot", step.toKey());
         }
-        json.addProperty("count", step.amount());
+        json.add("count", Quantity.json(step.amount()));
         return json;
+    }
+
+    /** 位置键是不是多方块的仓。 */
+    private static boolean isHatch(String key) {
+        return key != null && key.startsWith("h");
     }
 
     /**

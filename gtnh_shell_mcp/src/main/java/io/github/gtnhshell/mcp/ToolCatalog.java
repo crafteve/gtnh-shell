@@ -260,6 +260,15 @@ public final class ToolCatalog {
                 32));
         moveProperties.put("fromSlot", property("string", "Optional source position key, e.g. 3 or h1:3.", 32));
         moveProperties.put("toSlot", property("string", "Optional destination position key, e.g. 5 or h1:3.", 32));
+        moveProperties.put(
+            "fromHatch",
+            property("string", "Fluid only: source hatch key h1, h2... as shown by run_probe. Omit to auto-pick.", 32));
+        moveProperties.put(
+            "toHatch",
+            property(
+                "string",
+                "Fluid only: destination hatch key h1, h2... as shown by run_probe. Omit to auto-pick.",
+                32));
         moveProperties.put("steps", boundedInteger("Per-step rows to return (default 20, 0 = none, max 200).", 0, 200));
         result.add(
             new ToolDefinition(
@@ -321,6 +330,8 @@ public final class ToolCatalog {
                         stringArgument(arguments, "nbt"),
                         stringArgument(arguments, "fromSlot"),
                         stringArgument(arguments, "toSlot"),
+                        stringArgument(arguments, "fromHatch"),
+                        stringArgument(arguments, "toHatch"),
                         integerArgument(arguments, "steps", 20, 0, 200)));
             }
             if (RUN_FIND_ITEMS_TOOL.equals(name)) {

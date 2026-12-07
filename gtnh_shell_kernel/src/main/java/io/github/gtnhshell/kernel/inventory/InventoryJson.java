@@ -11,6 +11,8 @@ import java.util.Set;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import io.github.gtnhshell.kernel.quantity.Quantity;
+
 /**
  * 库存结果的 JSON 投影：只做拼装，不做判断。
  *
@@ -76,11 +78,11 @@ public final class InventoryJson {
             }
             if (!"fluid".equals(channel)) {
                 item.addProperty("itemsTotal", source.itemKinds());
-                item.addProperty("itemsCount", source.itemCount());
+                item.add("itemsCount", Quantity.json(source.itemCount()));
             }
             if (!"item".equals(channel)) {
                 item.addProperty("fluidsTotal", source.fluidKinds());
-                item.addProperty("fluidsCount", source.fluidAmount());
+                item.add("fluidsCount", Quantity.json(source.fluidAmount()));
             }
             array.add(item);
         }
@@ -117,11 +119,11 @@ public final class InventoryJson {
         head.addProperty("name", source.name());
         if (!"fluid".equals(channel)) {
             head.addProperty("itemsTotal", source.itemKinds());
-            head.addProperty("itemsCount", source.itemCount());
+            head.add("itemsCount", Quantity.json(source.itemCount()));
         }
         if (!"item".equals(channel)) {
             head.addProperty("fluidsTotal", source.fluidKinds());
-            head.addProperty("fluidsCount", source.fluidAmount());
+            head.add("fluidsCount", Quantity.json(source.fluidAmount()));
         }
         if (!source.loaded()) {
             head.addProperty("loaded", false);
@@ -165,7 +167,7 @@ public final class InventoryJson {
             for (InventoryEntry.SlotAmount slot : entry.slots()) {
                 JsonObject one = new JsonObject();
                 one.addProperty("slot", slot.slot());
-                one.addProperty("count", slot.count());
+                one.add("count", Quantity.json(slot.count()));
                 slots.add(one);
             }
             item.add("slots", slots);
@@ -237,7 +239,7 @@ public final class InventoryJson {
             JsonObject item = new JsonObject();
             item.addProperty("id", one.id);
             item.addProperty("name", one.name);
-            item.addProperty("total", one.total);
+            item.add("total", Quantity.json(one.total));
             if (one.nbt != null) {
                 item.addProperty("nbt", one.nbt);
             }
@@ -251,13 +253,13 @@ public final class InventoryJson {
                 JsonObject entry = new JsonObject();
                 entry.addProperty("id", place.sourceId);
                 entry.addProperty("name", place.sourceName);
-                entry.addProperty("count", place.count);
+                entry.add("count", Quantity.json(place.count));
                 if (!place.slots.isEmpty()) {
                     JsonArray slots = new JsonArray();
                     for (InventoryEntry.SlotAmount slot : place.slots) {
                         JsonObject single = new JsonObject();
                         single.addProperty("slot", slot.slot());
-                        single.addProperty("count", slot.count());
+                        single.add("count", Quantity.json(slot.count()));
                         slots.add(single);
                     }
                     entry.add("slots", slots);

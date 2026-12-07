@@ -181,20 +181,22 @@ public final class KernelClient {
     /**
      * 调内核搬东西。
      *
-     * @param console  控制台令牌
-     * @param from     来源：绑定 id 或 ae
-     * @param to       目标：绑定 id 或 ae
-     * @param item     契约 id
-     * @param count    数量；流体按 mB
-     * @param nbt      NBT token，可为 null
-     * @param fromSlot 来源位置键，可为 null
-     * @param toSlot   目标位置键，可为 null
-     * @param steps    清单返回条数
+     * @param console   控制台令牌
+     * @param from      来源：绑定 id 或 ae
+     * @param to        目标：绑定 id 或 ae
+     * @param item      契约 id
+     * @param count     数量；流体按 mB
+     * @param nbt       NBT token，可为 null
+     * @param fromSlot  来源槽位键（物品），可为 null
+     * @param toSlot    目标槽位键（物品），可为 null
+     * @param fromHatch 来源仓号（流体），可为 null
+     * @param toHatch   目标仓号（流体），可为 null
+     * @param steps     清单返回条数
      * @return 内核返回的 JSON 文本
      * @throws ToolExecutionException 桥不可用或内核抛异常
      */
     public static String move(String console, String from, String to, String item, long count, String nbt,
-        String fromSlot, String toSlot, int steps) throws ToolExecutionException {
+        String fromSlot, String toSlot, String fromHatch, String toHatch, int steps) throws ToolExecutionException {
         return invoke(
             method(METHOD_MOVE),
             console,
@@ -205,6 +207,8 @@ public final class KernelClient {
             nbt == null ? "" : nbt,
             fromSlot == null ? "" : fromSlot,
             toSlot == null ? "" : toSlot,
+            fromHatch == null ? "" : fromHatch,
+            toHatch == null ? "" : toHatch,
             steps);
     }
 
@@ -348,6 +352,8 @@ public final class KernelClient {
                 String.class,
                 String.class,
                 long.class,
+                String.class,
+                String.class,
                 String.class,
                 String.class,
                 String.class,

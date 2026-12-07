@@ -142,19 +142,21 @@ public final class KernelBridge {
     /**
      * 搬东西：把一种物品或流体从来源搬到目标。
      *
-     * @param console  控制台令牌
-     * @param from     来源：绑定 id 或 ae
-     * @param to       目标：绑定 id 或 ae
-     * @param item     契约 id
-     * @param count    数量；流体按 mB
-     * @param nbt      NBT token，可为 null
-     * @param fromSlot 来源位置键，可为 null
-     * @param toSlot   目标位置键，可为 null
-     * @param steps    清单返回条数
+     * @param console   控制台令牌
+     * @param from      来源：绑定 id 或 ae
+     * @param to        目标：绑定 id 或 ae
+     * @param item      契约 id
+     * @param count     数量；流体按 mB
+     * @param nbt       NBT token，可为 null
+     * @param fromSlot  来源槽位键（物品），可为 null
+     * @param toSlot    目标槽位键（物品），可为 null
+     * @param fromHatch 来源仓号（流体），可为 null
+     * @param toHatch   目标仓号（流体），可为 null
+     * @param steps     清单返回条数
      * @return 结果 JSON
      */
     public static String move(String console, String from, String to, String item, long count, String nbt,
-        String fromSlot, String toSlot, int steps) {
+        String fromSlot, String toSlot, String fromHatch, String toHatch, int steps) {
         JsonObject args = new JsonObject();
         args.addProperty("console", console);
         args.addProperty("from", from);
@@ -169,6 +171,12 @@ public final class KernelBridge {
         }
         if (toSlot != null && !toSlot.isEmpty()) {
             args.addProperty("toSlot", toSlot);
+        }
+        if (fromHatch != null && !fromHatch.isEmpty()) {
+            args.addProperty("fromHatch", fromHatch);
+        }
+        if (toHatch != null && !toHatch.isEmpty()) {
+            args.addProperty("toHatch", toHatch);
         }
         args.addProperty("steps", steps);
         return send(OpCode.MOVE, args);

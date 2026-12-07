@@ -93,20 +93,19 @@ public final class MoveOperator implements Operator {
         }
         String fromSlot = string("fromSlot");
         String toSlot = string("toSlot");
-        String fromTank = string("fromTank");
-        String toTank = string("toTank");
+        String fromHatch = string("fromHatch");
+        String toHatch = string("toHatch");
         if (fluid) {
+            // 流体按仓寻址：GT 里一个仓就是一个罐，没有「第几个罐」这回事。
             if (!isEmpty(fromSlot) || !isEmpty(toSlot)) {
                 return fail("bad_argument", count, 0L, 0L);
             }
-            if (!isEmpty(fromTank) || !isEmpty(toTank)) {
-                // 流体端点整端聚合：GT 的灌装接口不暴露罐下标，按罐指定没法兑现。
-                return fail("bad_argument", count, 0L, 0L);
-            }
-        } else if (!isEmpty(fromTank) || !isEmpty(toTank)) {
+        } else if (!isEmpty(fromHatch) || !isEmpty(toHatch)) {
             return fail("bad_argument", count, 0L, 0L);
         }
-        if ((AE.equals(fromId) && !isEmpty(fromSlot)) || (AE.equals(toId) && !isEmpty(toSlot))) {
+        String fromKey = fluid ? fromHatch : fromSlot;
+        String toKey = fluid ? toHatch : toSlot;
+        if ((AE.equals(fromId) && !isEmpty(fromKey)) || (AE.equals(toId) && !isEmpty(toKey))) {
             return fail("bad_slot", count, 0L, 0L);
         }
         int maxStack = 64;
@@ -130,16 +129,16 @@ public final class MoveOperator implements Operator {
             string("nbt"),
             fromId,
             toId,
-            fluid ? null : fromSlot,
-            fluid ? null : toSlot,
+            fromKey,
+            toKey,
             stepsLimit(),
             maxStack);
         EndpointView fromView = from.view(request, false);
         EndpointView toView = to.view(request, true);
-        if (!isEmpty(fromSlot) && !hasPosition(fromView, fromSlot)) {
+        if (!isEmpty(fromKey) && !hasPosition(fromView, fromKey)) {
             return fail("bad_slot", count, 0L, 0L);
         }
-        if (!isEmpty(toSlot) && !hasPosition(toView, toSlot)) {
+        if (!isEmpty(toKey) && !hasPosition(toView, toKey)) {
             return fail("bad_slot", count, 0L, 0L);
         }
         fromView = MovePlanner.restrict(fromView, request.fromKey());

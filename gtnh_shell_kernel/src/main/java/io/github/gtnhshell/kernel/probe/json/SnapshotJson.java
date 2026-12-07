@@ -20,6 +20,7 @@ import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.State;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Summary;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Target;
 import io.github.gtnhshell.kernel.probe.snapshot.ProbeDepth;
+import io.github.gtnhshell.kernel.quantity.Quantity;
 
 /**
  * 把快照投影成 JSON。
@@ -185,11 +186,11 @@ public final class SnapshotJson {
         if (content.itemId() != null) {
             json.addProperty("id", content.itemId());
             json.addProperty("name", text(content.itemName()));
-            json.addProperty("count", content.count());
+            json.add("count", Quantity.json(content.count()));
         } else {
             json.addProperty("fluid", text(content.fluidId()));
             json.addProperty("name", text(content.fluidName()));
-            json.addProperty("amount", content.amount());
+            json.add("amount", Quantity.json(content.amount()));
         }
         return json;
     }
@@ -288,8 +289,11 @@ public final class SnapshotJson {
     /** 仓列表。 */
     private static JsonArray hatches(List<Hatch> hatches, ProbeDepth depth) {
         JsonArray array = new JsonArray();
+        int index = 0;
         for (Hatch hatch : hatches) {
             JsonObject json = new JsonObject();
+            // 序号就是搬运用的仓号（h1、h2），与库存检索的槽位键前缀一致。
+            json.addProperty("index", index++);
             json.addProperty("kind", text(hatch.kind()));
             json.addProperty("name", text(hatch.name()));
             if (hatch.slots() != null && !hatch.slots()
@@ -343,7 +347,7 @@ public final class SnapshotJson {
     private static JsonObject summary(Summary summary) {
         JsonObject json = new JsonObject();
         json.addProperty("kinds", summary.kinds());
-        json.addProperty("total", summary.total());
+        json.add("total", Quantity.json(summary.total()));
         return json;
     }
 
@@ -359,7 +363,7 @@ public final class SnapshotJson {
         }
         JsonObject json = new JsonObject();
         json.addProperty("kinds", kinds);
-        json.addProperty("total", total);
+        json.add("total", Quantity.json(total));
         return json;
     }
 
