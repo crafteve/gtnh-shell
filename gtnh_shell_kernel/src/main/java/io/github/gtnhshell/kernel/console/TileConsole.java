@@ -17,6 +17,7 @@ import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
+import io.github.gtnhshell.kernel.KernelMod;
 import io.github.gtnhshell.kernel.ae.ConsoleGrid;
 import io.github.gtnhshell.kernel.identity.BlockIdentity;
 import io.github.gtnhshell.kernel.identity.IdentityReader;
@@ -53,6 +54,9 @@ public class TileConsole extends TileEntity implements IGridProxyable {
 
     /** ME 网格节点，首次需要时创建；它是可选能力，不接线也不影响其余功能。 */
     private ConsoleGrid grid;
+
+    /** 是否已经在首个 tick 把节点标记为就绪。 */
+    private boolean gridReady;
 
     /**
      * 控制台身份令牌，首次访问时生成并存档。
@@ -207,6 +211,33 @@ public class TileConsole extends TileEntity implements IGridProxyable {
         IGridNode node = grid.node();
         if (node != null) {
             node.updateState();
+        }
+    }
+
+    /**
+     * 首个 tick 把节点标记为就绪。
+     *
+     * <p>
+     * AE 的代理要等区块加载完才能真正参与网络；只调 validate 不够，节点会一直处于未就绪状态，
+     * 线缆就不会连过来。
+     */
+    @Override
+    public void updateEntity() {
+        super.updateEntity();
+        if (gridReady || worldObj == null) {
+            return;
+        }
+        gridReady = true;
+        ConsoleGrid current = grid();
+        current.proxy()
+            .onReady();
+        IGridNode node = current.node();
+        if (node != null) {
+            node.updateState();
+        }
+        if (!worldObj.isRemote) {
+            KernelMod.LOG
+                .info("[grid] 控制台 {},{},{} 就绪：节点={}，在线={}", xCoord, yCoord, zCoord, node != null, current.isOnline());
         }
     }
 

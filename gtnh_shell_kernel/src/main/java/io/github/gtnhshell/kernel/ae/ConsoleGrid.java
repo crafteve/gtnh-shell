@@ -38,7 +38,14 @@ public final class ConsoleGrid {
      */
     public ConsoleGrid(TileConsole tile) {
         this.proxy = new AENetworkProxy(tile, NBT_KEY, new ItemStack(KernelMod.console), true);
-        this.proxy.setValidSides(EnumSet.allOf(ForgeDirection.class));
+        EnumSet<ForgeDirection> sides = EnumSet.of(
+            ForgeDirection.DOWN,
+            ForgeDirection.UP,
+            ForgeDirection.NORTH,
+            ForgeDirection.SOUTH,
+            ForgeDirection.WEST,
+            ForgeDirection.EAST);
+        this.proxy.setValidSides(sides);
         this.proxy.setIdlePowerUsage(0);
         this.proxy.setFlags();
     }
