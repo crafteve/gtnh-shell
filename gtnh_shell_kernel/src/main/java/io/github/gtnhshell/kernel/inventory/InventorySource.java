@@ -35,7 +35,7 @@ public record InventorySource(String id, String name, boolean loaded, List<Inven
     public long itemCount() {
         long total = 0;
         for (InventoryEntry entry : items) {
-            total += entry.count();
+            total += entry.amount();
         }
         return total;
     }
@@ -57,7 +57,7 @@ public record InventorySource(String id, String name, boolean loaded, List<Inven
     public long fluidAmount() {
         long total = 0;
         for (InventoryEntry entry : fluids) {
-            total += entry.count();
+            total += entry.amount();
         }
         return total;
     }

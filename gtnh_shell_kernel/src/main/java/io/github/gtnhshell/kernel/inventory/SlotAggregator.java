@@ -62,14 +62,14 @@ public final class SlotAggregator {
                 draft = new Draft(id, name, token);
                 drafts.put(key, draft);
             }
-            draft.count += amount;
+            draft.amount += amount;
             if (!merge) {
-                draft.slots.add(new InventoryEntry.SlotAmount(prefix + entry.getKey(), amount));
+                draft.parts.add(new InventoryEntry.Part(prefix + entry.getKey(), amount));
             }
         }
         List<InventoryEntry> result = new ArrayList<>(drafts.size());
         for (Draft draft : drafts.values()) {
-            result.add(new InventoryEntry(draft.id, draft.name, draft.count, draft.nbt, List.copyOf(draft.slots)));
+            result.add(new InventoryEntry(draft.id, draft.name, draft.amount, draft.nbt, List.copyOf(draft.parts)));
         }
         return result;
     }
@@ -83,9 +83,9 @@ public final class SlotAggregator {
 
         private final String nbt;
 
-        private final List<InventoryEntry.SlotAmount> slots = new ArrayList<>();
+        private final List<InventoryEntry.Part> parts = new ArrayList<>();
 
-        private long count;
+        private long amount;
 
         private Draft(String id, String name, String nbt) {
             this.id = id;

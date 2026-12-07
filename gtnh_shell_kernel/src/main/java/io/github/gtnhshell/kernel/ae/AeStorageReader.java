@@ -123,7 +123,7 @@ public final class AeStorageReader {
             out.put(key, new InventoryEntry(id, name, count, token, List.of()));
             return;
         }
-        out.put(key, new InventoryEntry(id, name, existing.count() + count, token, List.of()));
+        out.put(key, new InventoryEntry(id, name, existing.amount() + count, token, List.of()));
     }
 
     /** 物品的 NBT token；拿不到时为空。 */

@@ -34,10 +34,10 @@ class SlotAggregatorTest {
         assertEquals(
             100,
             entries.get(0)
-                .count());
+                .amount());
         assertTrue(
             entries.get(0)
-                .slots()
+                .parts()
                 .isEmpty());
     }
 
@@ -48,28 +48,28 @@ class SlotAggregatorTest {
         InventoryEntry iron = entries.get(0);
         assertEquals(
             2,
-            iron.slots()
+            iron.parts()
                 .size());
         assertEquals(
             "4",
-            iron.slots()
+            iron.parts()
                 .get(0)
-                .slot());
+                .key());
         assertEquals(
             64,
-            iron.slots()
+            iron.parts()
                 .get(0)
-                .count());
+                .amount());
         assertEquals(
             "5",
-            iron.slots()
+            iron.parts()
                 .get(1)
-                .slot());
+                .key());
         assertEquals(
             36,
-            iron.slots()
+            iron.parts()
                 .get(1)
-                .count());
+                .amount());
     }
 
     @Test
@@ -96,7 +96,7 @@ class SlotAggregatorTest {
         assertEquals(
             3,
             entries.get(0)
-                .count());
+                .amount());
         assertEquals(
             null,
             entries.get(0)
@@ -110,9 +110,9 @@ class SlotAggregatorTest {
         assertEquals(
             "in-4",
             entries.get(0)
-                .slots()
+                .parts()
                 .get(0)
-                .slot());
+                .key());
     }
 
     @Test
@@ -127,7 +127,7 @@ class SlotAggregatorTest {
         assertEquals(
             1500,
             entries.get(0)
-                .count());
+                .amount());
     }
 
     @Test

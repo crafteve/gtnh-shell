@@ -134,7 +134,7 @@ public final class InventoryJson {
             Page<InventoryEntry> page = page(source.items(), offset, pageLimit);
             JsonArray items = new JsonArray();
             for (InventoryEntry entry : page.entries) {
-                items.add(entryJson(entry, "count"));
+                items.add(entryJson(entry, true));
             }
             root.add("items", items);
             truncated |= page.truncated;
@@ -143,7 +143,7 @@ public final class InventoryJson {
             Page<InventoryEntry> page = page(source.fluids(), offset, pageLimit);
             JsonArray fluids = new JsonArray();
             for (InventoryEntry entry : page.entries) {
-                fluids.add(entryJson(entry, "amount"));
+                fluids.add(entryJson(entry, false));
             }
             root.add("fluids", fluids);
             truncated |= page.truncated;
@@ -152,27 +152,50 @@ public final class InventoryJson {
         return root;
     }
 
-    /** 一条物品或流体。 */
-    private static JsonObject entryJson(InventoryEntry entry, String amountName) {
-        JsonObject item = new JsonObject();
-        item.addProperty("id", entry.id());
-        item.addProperty("name", entry.name());
-        item.add(amountName, Quantity.json(entry.count()));
+    /**
+     * 一条物品或流体。
+     *
+     * <p>
+     * 两个通道的字段名按语义分开：物品是 {@code count} + {@code slots}，流体是 {@code amount} +
+     * {@code tanks}；位置明细里的键统一叫 {@code key}，因为它就是位置键，不是槽号。
+     *
+     * @param entry 条目
+     * @param item  物品为 true，流体为 false
+     * @return JSON
+     */
+    private static JsonObject entryJson(InventoryEntry entry, boolean item) {
+        JsonObject json = new JsonObject();
+        json.addProperty("id", entry.id());
+        json.addProperty("name", entry.name());
+        json.add(item ? "count" : "amount", Quantity.json(entry.amount()));
         if (entry.nbt() != null) {
-            item.addProperty("nbt", entry.nbt());
+            json.addProperty("nbt", entry.nbt());
         }
-        if (!entry.slots()
-            .isEmpty()) {
-            JsonArray slots = new JsonArray();
-            for (InventoryEntry.SlotAmount slot : entry.slots()) {
-                JsonObject one = new JsonObject();
-                one.addProperty("slot", slot.slot());
-                one.add("count", Quantity.json(slot.count()));
-                slots.add(one);
-            }
-            item.add("slots", slots);
+        addParts(json, entry.parts(), item);
+        return json;
+    }
+
+    /**
+     * 位置明细。
+     *
+     * @param target 目标对象
+     * @param parts  位置明细
+     * @param item   物品为 true（slots + count），流体为 false（tanks + amount）
+     */
+    private static void addParts(JsonObject target, List<InventoryEntry.Part> parts, boolean item) {
+        if (parts.isEmpty()) {
+            return;
         }
-        return item;
+        String arrayName = item ? "slots" : "tanks";
+        String amountName = item ? "count" : "amount";
+        JsonArray array = new JsonArray();
+        for (InventoryEntry.Part part : parts) {
+            JsonObject one = new JsonObject();
+            one.addProperty("key", part.key());
+            one.add(amountName, Quantity.json(part.amount()));
+            array.add(one);
+        }
+        target.add(arrayName, array);
     }
 
     /** 排序后分页。 */
@@ -250,20 +273,12 @@ public final class InventoryJson {
                 if (listed++ >= perItem) {
                     break;
                 }
+                boolean asItem = !one.id.startsWith("fluid:");
                 JsonObject entry = new JsonObject();
                 entry.addProperty("id", place.sourceId);
                 entry.addProperty("name", place.sourceName);
-                entry.add("count", Quantity.json(place.count));
-                if (!place.slots.isEmpty()) {
-                    JsonArray slots = new JsonArray();
-                    for (InventoryEntry.SlotAmount slot : place.slots) {
-                        JsonObject single = new JsonObject();
-                        single.addProperty("slot", slot.slot());
-                        single.add("count", Quantity.json(slot.count()));
-                        slots.add(single);
-                    }
-                    entry.add("slots", slots);
-                }
+                entry.add(asItem ? "count" : "amount", Quantity.json(place.amount));
+                addParts(entry, place.parts, asItem);
                 places.add(entry);
             }
             item.add("sources", places);
@@ -286,8 +301,8 @@ public final class InventoryJson {
                 one = new Found(entry.id(), entry.name(), entry.nbt());
                 found.put(key, one);
             }
-            one.total += entry.count();
-            one.addPlace(source.id(), source.name(), entry.count(), entry.slots());
+            one.total += entry.amount();
+            one.addPlace(source.id(), source.name(), entry.amount(), entry.parts());
         }
     }
 
@@ -310,17 +325,17 @@ public final class InventoryJson {
             this.nbt = nbt;
         }
 
-        private void addPlace(String sourceId, String sourceName, long count, List<InventoryEntry.SlotAmount> slots) {
+        private void addPlace(String sourceId, String sourceName, long amount, List<InventoryEntry.Part> parts) {
             for (Place place : places) {
                 if (place.sourceId.equals(sourceId)) {
-                    place.count += count;
-                    place.slots.addAll(slots);
+                    place.amount += amount;
+                    place.parts.addAll(parts);
                     return;
                 }
             }
             Place place = new Place(sourceId, sourceName);
-            place.count = count;
-            place.slots.addAll(slots);
+            place.amount = amount;
+            place.parts.addAll(parts);
             places.add(place);
         }
     }
@@ -332,9 +347,9 @@ public final class InventoryJson {
 
         private final String sourceName;
 
-        private final List<InventoryEntry.SlotAmount> slots = new ArrayList<>();
+        private final List<InventoryEntry.Part> parts = new ArrayList<>();
 
-        private long count;
+        private long amount;
 
         private Place(String sourceId, String sourceName) {
             this.sourceId = sourceId;
