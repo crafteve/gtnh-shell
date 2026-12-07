@@ -1,6 +1,8 @@
 # 桥契约（kernel ↔ mcp）
 
-> 状态：已定稿（2026-12-06，v2）· 本文件是两家唯一要一致的执行接口，改它先补用例。
+> 状态：已定稿（2026-12-07，v3）· 本文件是两家唯一要一致的执行接口，改它先补用例。
+>
+> v3 增补：`probe`、`listItems`、`findItems` 三个门面方法与对应操作码 5/6/7。
 
 ## 为什么走网络包
 
@@ -18,8 +20,13 @@
   public static String jobStatus(String console, String job)
   public static String jobCancel(String console, String job)
   public static String jobList(String console)
+  public static String probe(String console, String target, int dim, int x, int y, int z, String depth)
+  public static String listItems(String console, String target, String channel, boolean merge, boolean nbt, int offset, int limit)
+  public static String findItems(String console, String query, int matched, String idsJson, String target, String channel, boolean merge, boolean nbt, int offset, int limit, int sourceLimit)
 返回：JSON 文本，顶层必带 "state"
 ```
+
+`findItems` 的 `idsJson` 是 JSON 数组文本（如 `["item:minecraft:iron_ingot:0"]`）；桥已经把查询词筛成 id，内核不做字符串匹配。
 
 约束：
 
@@ -47,6 +54,9 @@
 | 2 | `JOB_STATUS` | 否，当场作答 |
 | 3 | `JOB_CANCEL` | 否，当场作答 |
 | 4 | `JOB_LIST` | 否，当场作答 |
+| 5 | `PROBE` | 是 |
+| 6 | `LIST_ITEMS` | 是 |
+| 7 | `FIND_ITEMS` | 是 |
 
 ## 执行模型
 
@@ -92,6 +102,8 @@
 | `bad_op` | 不认识的操作码 |
 | `bad_request` | 结果表里的记录不属于这个控制台 |
 | `job_unknown` | 结果不存在或已过期（附「动作可能已执行」提醒） |
+| `bad_target` | 库存目标既不是保留字也不是合法绑定 id |
+| `ae_offline` | 目标只要 ME 网络，但节点不活跃或网络无电 |
 | `internal_error` | 操作器抛异常 |
 
 ## 状态
