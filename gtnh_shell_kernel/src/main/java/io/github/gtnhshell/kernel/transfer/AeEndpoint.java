@@ -178,7 +178,8 @@ public final class AeEndpoint implements IEndpoint {
                 if (content == null || !matches(content, request)) {
                     continue;
                 }
-                existing += content.count();
+                // AE 的堆栈数量是 long，ItemStack.stackSize 只有 int；按 AE 的算，否则大网络会被截断。
+                existing += stack.getStackSize();
                 if (sample == null) {
                     sample = content;
                 }
@@ -212,7 +213,7 @@ public final class AeEndpoint implements IEndpoint {
                 if (content == null || !matches(content, request)) {
                     continue;
                 }
-                existing += content.amount();
+                existing += stack.getStackSize();
                 if (sample == null) {
                     sample = content;
                 }
