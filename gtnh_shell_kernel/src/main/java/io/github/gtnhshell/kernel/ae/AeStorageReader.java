@@ -132,8 +132,25 @@ public final class AeStorageReader {
         return raw == null ? null : NbtTokens.of(raw.getTagCompound());
     }
 
-    /** 物品显示名。 */
+    /**
+     * 物品显示名。
+     *
+     * <p>
+     * 必须走 {@code ItemStack.getDisplayName()}：AE 堆栈自己的 {@code getLocalizedName()}
+     * 对 GT 的元物品只会给出未翻译的键（gt.metaitem.01.name），看起来像坏数据。
+     */
     private static String nameOf(IAEItemStack stack) {
+        ItemStack raw = stack.getItemStack();
+        if (raw != null) {
+            try {
+                String name = raw.getDisplayName();
+                if (name != null && !name.isEmpty()) {
+                    return name;
+                }
+            } catch (RuntimeException ignored) {
+                // 个别物品取名字会炸，退回 AE 自带的名字。
+            }
+        }
         String localized = stack.getLocalizedName();
         if (localized != null && !localized.isEmpty()) {
             return localized;

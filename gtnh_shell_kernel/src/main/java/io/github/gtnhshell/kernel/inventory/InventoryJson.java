@@ -115,10 +115,14 @@ public final class InventoryJson {
         JsonObject head = new JsonObject();
         head.addProperty("id", source.id());
         head.addProperty("name", source.name());
-        head.addProperty("itemsTotal", source.itemKinds());
-        head.addProperty("fluidsTotal", source.fluidKinds());
-        head.addProperty("itemsCount", source.itemCount());
-        head.addProperty("fluidsCount", source.fluidAmount());
+        if (!"fluid".equals(channel)) {
+            head.addProperty("itemsTotal", source.itemKinds());
+            head.addProperty("itemsCount", source.itemCount());
+        }
+        if (!"item".equals(channel)) {
+            head.addProperty("fluidsTotal", source.fluidKinds());
+            head.addProperty("fluidsCount", source.fluidAmount());
+        }
         if (!source.loaded()) {
             head.addProperty("loaded", false);
         }
