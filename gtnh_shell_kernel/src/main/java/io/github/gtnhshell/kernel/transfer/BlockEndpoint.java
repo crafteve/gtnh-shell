@@ -21,7 +21,6 @@ import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBusCompressed;
-import gregtech.api.metatileentity.implementations.MTEHatchMultiInput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBusCompressed;
@@ -567,8 +566,13 @@ public final class BlockEndpoint implements IEndpoint {
             return index;
         }
         for (MetaTileEntity hatch : list) {
+            if (hatch == null) {
+                // 与探针一致：空位不占号，否则仓号会整体错位。
+                continue;
+            }
             int current = index++;
-            if (hatch == null || isSpecial(hatch)) {
+            if (isSpecial(hatch)) {
+                // 特殊仓照样占号，只是不登记。
                 continue;
             }
             boolean inputBus = input && hatch instanceof MTEHatchInputBus;
@@ -580,13 +584,18 @@ public final class BlockEndpoint implements IEndpoint {
         return index;
     }
 
-    /** ME 仓、压缩总线、多输入仓都不按普通仓处理。 */
+    /**
+     * 特殊仓：库存是虚拟视图，不能按普通仓读写。
+     *
+     * <p>
+     * 只排除 ME 仓与压缩总线。四重输入仓（{@code MTEHatchMultiInput}）虽然挂四个罐，但它是正经的
+     * {@code MTEHatchInput}，按仓读写完全成立，不能排除。
+     */
     private static boolean isSpecial(MetaTileEntity hatch) {
         return hatch instanceof MTEHatchInputBusME || hatch instanceof MTEHatchInputME
             || hatch instanceof MTEHatchCraftingInputME
             || hatch instanceof MTEHatchInputBusCompressed
-            || hatch instanceof MTEHatchOutputBusCompressed
-            || hatch instanceof MTEHatchMultiInput;
+            || hatch instanceof MTEHatchOutputBusCompressed;
     }
 
     /** 一个槽的引用。 */
