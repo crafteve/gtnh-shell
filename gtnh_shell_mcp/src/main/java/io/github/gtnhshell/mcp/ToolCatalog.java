@@ -32,13 +32,13 @@ public final class ToolCatalog {
     public static final String HELLO_TOOL = "hello";
 
     /** 物品与流体检索工具名。 */
-    public static final String FIND_RESOURCES_TOOL = "find_resources";
+    public static final String SEARCH_ITEMS_TOOL = "search_items";
 
     /** 配方查询工具名。 */
-    public static final String FIND_RECIPES_TOOL = "find_recipes";
+    public static final String SEARCH_RECIPES_TOOL = "search_recipes";
 
     /** 用途查询工具名。 */
-    public static final String FIND_USAGES_TOOL = "find_usages";
+    public static final String SEARCH_USAGES_TOOL = "search_usages";
 
     /** 列绑定表工具名。 */
     public static final String RUN_LIST_BINDINGS_TOOL = "run_list_bindings";
@@ -85,14 +85,14 @@ public final class ToolCatalog {
             .put("limit", boundedInteger("Maximum entries to return (default 20, max 50).", 1, ItemLookup.MAX_LIMIT));
         result.add(
             new ToolDefinition(
-                FIND_RESOURCES_TOOL,
+                SEARCH_ITEMS_TOOL,
                 "Search NEI's loaded item and fluid list. Returns contract IDs (item:<registryName>:<meta> or fluid:<name>) "
                     + "that can be fed to recipe lookups. Read-only; paginated.",
                 schema(properties, Collections.singletonList("query"))));
         Map<String, Object> recipeProperties = new LinkedHashMap<>();
         recipeProperties.put(
             "target",
-            property("string", "Contract id from find_resources: item:<registryName>:<meta> or fluid:<name>.", 256));
+            property("string", "Contract id from search_items: item:<registryName>:<meta> or fluid:<name>.", 256));
         recipeProperties
             .put("type", property("string", "Lock onto one recipe type id returned by a previous summary call.", 256));
         recipeProperties.put("offset", boundedInteger("Recipe offset, only used when type is set.", 0, 1_000_000));
@@ -113,14 +113,14 @@ public final class ToolCatalog {
                 RecipeLookup.MAX_PER_GROUP));
         result.add(
             new ToolDefinition(
-                FIND_RECIPES_TOOL,
+                SEARCH_RECIPES_TOOL,
                 "Query NEI crafting recipes (what this item is made from). Without type: one entry per recipe type, "
                     + "with preview machines and recipes. With type: full machine list plus a paginated recipe page. "
                     + "Read-only.",
                 schema(recipeProperties, Collections.singletonList("target"))));
         result.add(
             new ToolDefinition(
-                FIND_USAGES_TOOL,
+                SEARCH_USAGES_TOOL,
                 "Query NEI usages (what this item is used for). Without type: one entry per recipe type, with preview "
                     + "machines and recipes. With type: full machine list plus a paginated recipe page. Read-only.",
                 schema(recipeProperties, Collections.singletonList("target"))));
@@ -191,13 +191,13 @@ public final class ToolCatalog {
             if (HELLO_TOOL.equals(name)) {
                 return Collections.singletonMap("message", "hello");
             }
-            if (FIND_RESOURCES_TOOL.equals(name)) {
+            if (SEARCH_ITEMS_TOOL.equals(name)) {
                 return findResources(arguments);
             }
-            if (FIND_RECIPES_TOOL.equals(name)) {
+            if (SEARCH_RECIPES_TOOL.equals(name)) {
                 return findRecipes(RecipeDirection.RECIPES, arguments);
             }
-            if (FIND_USAGES_TOOL.equals(name)) {
+            if (SEARCH_USAGES_TOOL.equals(name)) {
                 return findRecipes(RecipeDirection.USAGES, arguments);
             }
             if (RUN_LIST_BINDINGS_TOOL.equals(name)) {

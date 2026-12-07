@@ -13,7 +13,7 @@ import io.github.gtnhshell.mcp.protocol.ToolExecutionException;
  * 契约 id 到物品栈的还原：item:&lt;registryName&gt;[:&lt;meta&gt;] 与 fluid:&lt;名称&gt;。
  *
  * <p>
- * 流体先包成 NEI 的流体显示物品再进查询，与 find_resources 的输出格式闭环。
+ * 流体先包成 NEI 的流体显示物品再进查询，与 search_items 的输出格式闭环。
  * </p>
  */
 public final class TargetResolver {

@@ -129,4 +129,4 @@
 ## 身份格式
 
 与 `identity-spec.md` 一致：物品恒带 meta（`item:minecraft:iron_ingot:0`），流体 `fluid:<name>`，
-方块 `block:<registryName>:<meta>`。探针返回的身份必须能直接喂给 `find_resources`。
+方块 `block:<registryName>:<meta>`。探针返回的身份必须能直接喂给 `search_items`。
