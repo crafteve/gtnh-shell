@@ -73,7 +73,21 @@ public final class HatchReader {
             : null;
         List<String> missing = missingTools(hatch);
         Boolean autoPull = hatch instanceof MTEHatchInputBusME ? Reflect.boolField(hatch, "autoPullItemList") : null;
-        return new Hatch(kind, name, new Slots(groups, null, null), contents, voltage, missing, autoPull);
+        int x = tile == null ? 0 : tile.xCoord;
+        int y = tile == null ? 0 : tile.yCoord;
+        int z = tile == null ? 0 : tile.zCoord;
+        return new Hatch(
+            io.github.gtnhshell.kernel.identity.HatchIds.of(x, y, z),
+            x,
+            y,
+            z,
+            kind,
+            name,
+            new Slots(groups, null, null),
+            contents,
+            voltage,
+            missing,
+            autoPull);
     }
 
     /**

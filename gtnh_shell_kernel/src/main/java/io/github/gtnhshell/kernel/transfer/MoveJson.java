@@ -116,7 +116,7 @@ public final class MoveJson {
 
     /** 位置键是不是多方块的仓。 */
     private static boolean isHatch(String key) {
-        return key != null && key.startsWith("h");
+        return key != null && key.startsWith("h-");
     }
 
     /**

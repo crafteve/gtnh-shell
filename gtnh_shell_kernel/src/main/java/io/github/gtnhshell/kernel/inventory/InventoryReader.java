@@ -270,7 +270,7 @@ public final class InventoryReader {
                     index++;
                     continue;
                 }
-                String prefix = "h" + index + ":";
+                String prefix = hatch.id() + ":";
                 for (Map.Entry<String, Content> entry : hatch.contents()
                     .entrySet()) {
                     merged.put(prefix + entry.getKey(), entry.getValue());

@@ -95,9 +95,27 @@ public record BlockSnapshot(Target target, BlockInfo block, Coverage coverage, S
         List<Content> recipeOut, Integer parallel, String check, String shutdown, Integer efficiency, Integer pollution,
         List<String> maintenance) {}
 
-    /** 多方块身上的一个仓。 */
-    public record Hatch(String kind, String name, Slots slots, Map<String, Content> contents, String voltage,
-        List<String> missing, Boolean autoPull) {}
+    /**
+     * 多方块身上的一个仓。
+     *
+     * <p>
+     * {@code id} 由坐标派生（见 {@code identity.HatchIds}），是用来指代这个仓的稳定名字；序号只表示
+     * 它在本次遍历里的位置，会随结构重检变化，不要拿它当地址。
+     *
+     * @param id       稳定 id，形如 h-8f3a
+     * @param x        方块坐标
+     * @param y        方块坐标
+     * @param z        方块坐标
+     * @param kind     种类
+     * @param name     显示名
+     * @param slots    槽位结构
+     * @param contents 内容
+     * @param voltage  电压等级
+     * @param missing  缺的工具
+     * @param autoPull ME 仓是否自动拉料
+     */
+    public record Hatch(String id, int x, int y, int z, String kind, String name, Slots slots,
+        Map<String, Content> contents, String voltage, List<String> missing, Boolean autoPull) {}
 
     /** 容器统计。 */
     public record Summary(int kinds, int total) {}

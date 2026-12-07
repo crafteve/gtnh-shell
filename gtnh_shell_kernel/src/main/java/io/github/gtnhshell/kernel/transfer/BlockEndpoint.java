@@ -30,6 +30,7 @@ import gregtech.common.tileentities.machines.MTEHatchInputBusME;
 import gregtech.common.tileentities.machines.MTEHatchInputME;
 import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
+import io.github.gtnhshell.kernel.identity.HatchIds;
 import io.github.gtnhshell.kernel.probe.Reflect;
 import io.github.gtnhshell.kernel.probe.Stacks;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
@@ -232,14 +233,7 @@ public final class BlockEndpoint implements IEndpoint {
                     continue;
                 }
                 int circuit = hatch.hatch() instanceof MTEHatchInputBus bus ? bus.getCircuitSlot() : -1;
-                addRange(
-                    positions,
-                    inventory,
-                    "h" + hatch.index() + ":",
-                    0,
-                    inventory.getSizeInventory(),
-                    circuit,
-                    request);
+                addRange(positions, inventory, hatch.id() + ":", 0, inventory.getSizeInventory(), circuit, request);
             }
         } else if (machine instanceof MTEBasicMachine single && tile instanceof IInventory inventory) {
             int circuit = single.getCircuitSlot();
@@ -277,7 +271,7 @@ public final class BlockEndpoint implements IEndpoint {
                 if (handler == null) {
                     continue;
                 }
-                addFluidPosition(positions, "h" + hatch.index(), handler, request, asTarget);
+                addFluidPosition(positions, hatch.id(), handler, request, asTarget);
             }
         } else if (tile instanceof IFluidHandler handler) {
             addFluidPosition(positions, "fluid", handler, request, asTarget);
@@ -407,7 +401,7 @@ public final class BlockEndpoint implements IEndpoint {
         }
     }
 
-    /** 按位置键取一个流体容器：h1 是多方块的仓，fluid 是单方块/储罐的整端。 */
+    /** 按位置键取一个流体容器：h-8f3a 是多方块的仓，fluid 是单方块/储罐的整端。 */
     private IFluidHandler handlerOf(String key) {
         resolve();
         if (tile == null || key == null || key.isEmpty()) {
@@ -416,17 +410,11 @@ public final class BlockEndpoint implements IEndpoint {
         if ("fluid".equals(key)) {
             return tile instanceof IFluidHandler handler ? handler : null;
         }
-        int index;
-        try {
-            index = Integer.parseInt(key.startsWith("h") ? key.substring(1) : key);
-        } catch (RuntimeException e) {
-            return null;
-        }
         IMetaTileEntity machine = metaOf(tile);
         if (!(machine instanceof MTEMultiBlockBase multi)) {
             return null;
         }
-        Hatched hatched = byIndex(hatches(multi), index);
+        Hatched hatched = byId(hatches(multi), key);
         return hatched == null ? null : handlerOf(hatched.hatch());
     }
 
@@ -475,10 +463,9 @@ public final class BlockEndpoint implements IEndpoint {
             if (colon <= 1) {
                 return null;
             }
-            int index;
+            String id = key.substring(0, colon);
             int slot;
             try {
-                index = Integer.parseInt(key.substring(1, colon));
                 slot = Integer.parseInt(key.substring(colon + 1));
             } catch (RuntimeException e) {
                 return null;
@@ -487,7 +474,7 @@ public final class BlockEndpoint implements IEndpoint {
             if (!(machine instanceof MTEMultiBlockBase multi)) {
                 return null;
             }
-            Hatched hatched = byIndex(hatches(multi), index);
+            Hatched hatched = byId(hatches(multi), id);
             if (hatched == null) {
                 return null;
             }
@@ -504,19 +491,19 @@ public final class BlockEndpoint implements IEndpoint {
     }
 
     /**
-     * 按仓号找仓。
+     * 按 id 找仓。
      *
      * <p>
-     * 仓号是探针遍历时的序号，不是列表下标——特殊仓（ME 仓、压缩总线）会被跳过但照样占号，
-     * 所以必须按 {@code index} 查，不能用下标取。
+     * id 由坐标派生，所以这里的查找只认 id；序号会随结构重检重排，不参与寻址。
      *
      * @param hatches 摊平后的仓
-     * @param index   仓号
+     * @param id      仓 id，形如 h-8f3a
      * @return 仓；没有时为 null
      */
-    private static Hatched byIndex(List<Hatched> hatches, int index) {
+    private static Hatched byId(List<Hatched> hatches, String id) {
         for (Hatched hatch : hatches) {
-            if (hatch.index() == index) {
+            if (hatch.id()
+                .equals(id)) {
                 return hatch;
             }
         }
@@ -547,41 +534,41 @@ public final class BlockEndpoint implements IEndpoint {
      */
     private static List<Hatched> hatches(MTEMultiBlockBase multi) {
         List<Hatched> hatches = new ArrayList<>();
-        int index = 0;
-        index = addAll(hatches, multi.mInputBusses, index, true, false);
-        index = addAll(hatches, multi.mOutputBusses, index, false, true);
-        index = addAll(hatches, multi.mInputHatches, index, true, false);
-        index = addAll(hatches, multi.mOutputHatches, index, false, true);
-        index = addAll(hatches, multi.mEnergyHatches, index, false, false);
-        index = addAll(hatches, multi.mDynamoHatches, index, false, false);
-        index = addAll(hatches, multi.mMaintenanceHatches, index, false, false);
-        addAll(hatches, multi.mMufflerHatches, index, false, false);
+        addAll(hatches, multi.mInputBusses, true, false);
+        addAll(hatches, multi.mOutputBusses, false, true);
+        addAll(hatches, multi.mInputHatches, true, false);
+        addAll(hatches, multi.mOutputHatches, false, true);
+        addAll(hatches, multi.mEnergyHatches, false, false);
+        addAll(hatches, multi.mDynamoHatches, false, false);
+        addAll(hatches, multi.mMaintenanceHatches, false, false);
+        addAll(hatches, multi.mMufflerHatches, false, false);
         return hatches;
     }
 
     /** 批量加仓；输入/输出分类由列表本身决定。 */
-    private static int addAll(List<Hatched> out, List<? extends MetaTileEntity> list, int index, boolean input,
-        boolean output) {
+    private static void addAll(List<Hatched> out, List<? extends MetaTileEntity> list, boolean input, boolean output) {
         if (list == null) {
-            return index;
+            return;
         }
         for (MetaTileEntity hatch : list) {
-            if (hatch == null) {
-                // 与探针一致：空位不占号，否则仓号会整体错位。
-                continue;
-            }
-            int current = index++;
-            if (isSpecial(hatch)) {
-                // 特殊仓照样占号，只是不登记。
+            if (hatch == null || isSpecial(hatch)) {
                 continue;
             }
             boolean inputBus = input && hatch instanceof MTEHatchInputBus;
             boolean outputBus = output && hatch instanceof MTEHatchOutputBus;
             boolean inputHatch = input && hatch instanceof MTEHatchInput;
             boolean outputHatch = output && hatch instanceof MTEHatchOutput;
-            out.add(new Hatched(current, hatch, inputBus, outputBus, inputHatch, outputHatch));
+            out.add(new Hatched(idOf(hatch), hatch, inputBus, outputBus, inputHatch, outputHatch));
         }
-        return index;
+    }
+
+    /** 仓的稳定 id，与探针同源：都由坐标派生。 */
+    private static String idOf(MetaTileEntity hatch) {
+        Object hatchTile = hatch.getBaseMetaTileEntity();
+        if (hatchTile instanceof TileEntity tileEntity) {
+            return HatchIds.of(tileEntity.xCoord, tileEntity.yCoord, tileEntity.zCoord);
+        }
+        return "unknown";
     }
 
     /**
@@ -601,7 +588,7 @@ public final class BlockEndpoint implements IEndpoint {
     /** 一个槽的引用。 */
     private record SlotRef(IInventory inventory, int slot) {}
 
-    /** 一个仓，带序号与角色。 */
-    private record Hatched(int index, MetaTileEntity hatch, boolean inputBus, boolean outputBus, boolean inputHatch,
+    /** 一个仓，带稳定 id 与角色。 */
+    private record Hatched(String id, MetaTileEntity hatch, boolean inputBus, boolean outputBus, boolean inputHatch,
         boolean outputHatch) {}
 }

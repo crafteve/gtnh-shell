@@ -292,8 +292,14 @@ public final class SnapshotJson {
         int index = 0;
         for (Hatch hatch : hatches) {
             JsonObject json = new JsonObject();
-            // 序号就是搬运用的仓号（h1、h2），与库存检索的槽位键前缀一致。
+            // id 用来指代（由坐标派生，稳定）；index 只表示本次遍历里的第几个，不当地址用。
             json.addProperty("index", index++);
+            json.addProperty("id", text(hatch.id()));
+            JsonArray pos = new JsonArray();
+            pos.add(new JsonPrimitive(hatch.x()));
+            pos.add(new JsonPrimitive(hatch.y()));
+            pos.add(new JsonPrimitive(hatch.z()));
+            json.add("pos", pos);
             json.addProperty("kind", text(hatch.kind()));
             json.addProperty("name", text(hatch.name()));
             if (hatch.slots() != null && !hatch.slots()
