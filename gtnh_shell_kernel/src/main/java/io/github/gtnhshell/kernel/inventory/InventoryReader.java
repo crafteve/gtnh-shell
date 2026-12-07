@@ -132,7 +132,11 @@ public final class InventoryReader {
      * @return 还有为 true
      */
     public boolean hasMore() {
-        return failureCode == null && (!aeDone || cursor < pending.size());
+        if (failureCode != null) {
+            return false;
+        }
+        boolean aePending = withAe && !aeDone;
+        return aePending || cursor < pending.size();
     }
 
     /**
