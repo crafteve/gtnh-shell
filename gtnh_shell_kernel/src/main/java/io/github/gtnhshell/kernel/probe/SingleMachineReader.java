@@ -80,7 +80,7 @@ public final class SingleMachineReader {
             ownerOf(tile),
             null,
             List.of(),
-            new Slots(groups, null, limit),
+            new Slots(groups, null, null),
             contents,
             energy,
             config,
@@ -180,7 +180,7 @@ public final class SingleMachineReader {
         return new State(phase, now, total, in, out, parallel, check, shutdown, null, null, List.of());
     }
 
-    /** 主状态判定。 */
+    /** 主状态判定：有进度就是跑，缺电/输出满算卡住，其余算闲着。 */
     static String phaseOf(String check, int now, int total) {
         if ("success".equals(check)) {
             return "running";
@@ -188,16 +188,25 @@ public final class SingleMachineReader {
         if (now > 0 && total > 0) {
             return "running";
         }
-        if (check == null) {
-            return "unknown";
+        if (check != null) {
+            if (check.endsWith("_output_full") || check.startsWith("insufficient_")) {
+                return "blocked";
+            }
         }
         return "idle";
     }
 
-    /** 配方检查结果。 */
+    /** 配方检查结果：普通实现只给 simple_result，真正的原因在它的翻译键尾巴里。 */
     static String checkOf(Object machine) {
         Object result = Reflect.field(machine, "checkRecipeResult");
         Object id = Reflect.call(result, "getID");
+        if ("simple_result".equals(id)) {
+            Object key = Reflect.call(result, "getTranslationKey");
+            if (key instanceof String) {
+                String prefix = "GT5U.gui.text.recipe_result.";
+                return ((String) key).startsWith(prefix) ? ((String) key).substring(prefix.length()) : (String) key;
+            }
+        }
         return id instanceof String ? (String) id : null;
     }
 

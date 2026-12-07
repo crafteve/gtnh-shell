@@ -58,7 +58,7 @@ public final class MultiBlockReader {
         addAll(hatches, machine.mMaintenanceHatches);
         addAll(hatches, machine.mMufflerHatches);
 
-        Boolean formed = asBoolean(Reflect.call(machine, "isStructureValid"));
+        Boolean formed = Reflect.boolField(machine, "mMachine");
         List<String> structureErrors = structureErrorsOf(machine);
         State state = stateOf(tile, machine);
         Config config = configOf(tile, machine);

@@ -37,7 +37,7 @@ public final class IdentityReader {
         }
         IMetaTileEntity machine = machineOf(tile);
         String nameKey = nameKeyOf(tile, machine);
-        String displayName = nameKey.isEmpty() ? "unknown" : StatCollector.translateToLocal(nameKey);
+        String displayName = displayNameOf(machine, nameKey);
         return new BlockIdentity(
             blockIdOf(tile),
             tile.getBlockMetadata(),
@@ -51,6 +51,27 @@ public final class IdentityReader {
     /** 占位身份，调用方在方块缺失时用。 */
     public static BlockIdentity unknown() {
         return UNKNOWN;
+    }
+
+    /**
+     * 取显示名。
+     *
+     * <p>
+     * 优先用 GT 元实体自己的本地化名——它会把等级、变体一起处理好；翻译键在 part/hatch 上经常
+     * 没有对应词条，直接翻译会原样吐出键名。两者都不行才用 unknown。
+     */
+    private static String displayNameOf(IMetaTileEntity machine, String nameKey) {
+        if (machine != null) {
+            String local = machine.getLocalName();
+            if (local != null && !local.isEmpty() && !local.equals(nameKey)) {
+                return local;
+            }
+        }
+        if (nameKey == null || nameKey.isEmpty()) {
+            return "unknown";
+        }
+        String translated = StatCollector.translateToLocal(nameKey);
+        return translated == null || translated.isEmpty() ? "unknown" : translated;
     }
 
     /** 取 GT 元实体。 */
