@@ -2,7 +2,11 @@ package io.github.gtnhshell.kernel.inventory;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -165,6 +169,164 @@ public final class InventoryJson {
         int from = Math.min(offset, sorted.size());
         int to = Math.min(from + limit, sorted.size());
         return new Page<>(sorted.subList(from, to), to < sorted.size());
+    }
+
+    /**
+     * 查找视图：给定一批 id，汇总它们在各来源里的数量。
+     *
+     * @param query       原始查询词，原样回显
+     * @param matched     NEI 里匹配到的 id 数，由桥算出
+     * @param sources     全部来源
+     * @param ids         目标 id 清单
+     * @param channel     通道
+     * @param offset      条目偏移
+     * @param limit       每页条目数
+     * @param sourceLimit 每个物品最多列几个来源
+     * @return JSON
+     */
+    public static JsonObject find(String query, int matched, List<InventorySource> sources, List<String> ids,
+        String channel, int offset, int limit, int sourceLimit) {
+        int pageLimit = Math.min(limit <= 0 ? 20 : limit, 50);
+        int perItem = Math.min(sourceLimit <= 0 ? 10 : sourceLimit, 50);
+        Set<String> wanted = new HashSet<>(ids);
+        Map<String, Found> found = new LinkedHashMap<>();
+        for (InventorySource source : sources) {
+            if (!source.loaded()) {
+                continue;
+            }
+            if (!"fluid".equals(channel)) {
+                collect(source, source.items(), wanted, found);
+            }
+            if (!"item".equals(channel)) {
+                collect(source, source.fluids(), wanted, found);
+            }
+        }
+        List<Found> ordered = new ArrayList<>(found.values());
+        ordered.sort((left, right) -> Long.compare(right.total, left.total));
+        int distinctIds = 0;
+        String lastId = null;
+        for (Found one : ordered) {
+            if (!one.id.equals(lastId)) {
+                distinctIds++;
+                lastId = one.id;
+            }
+        }
+        int from = Math.min(offset, ordered.size());
+        int to = Math.min(from + pageLimit, ordered.size());
+        JsonObject root = new JsonObject();
+        root.addProperty("query", query);
+        root.addProperty("matched", matched);
+        root.addProperty("found", distinctIds);
+        root.addProperty("returned", to - from);
+        root.addProperty("offset", from);
+        root.addProperty("truncated", to < ordered.size());
+        JsonArray items = new JsonArray();
+        for (int index = from; index < to; index++) {
+            Found one = ordered.get(index);
+            JsonObject item = new JsonObject();
+            item.addProperty("id", one.id);
+            item.addProperty("name", one.name);
+            item.addProperty("total", one.total);
+            if (one.nbt != null) {
+                item.addProperty("nbt", one.nbt);
+            }
+            item.addProperty("sourceKinds", one.places.size());
+            JsonArray places = new JsonArray();
+            int listed = 0;
+            for (Place place : one.places) {
+                if (listed++ >= perItem) {
+                    break;
+                }
+                JsonObject entry = new JsonObject();
+                entry.addProperty("id", place.sourceId);
+                entry.addProperty("name", place.sourceName);
+                entry.addProperty("count", place.count);
+                if (!place.slots.isEmpty()) {
+                    JsonArray slots = new JsonArray();
+                    for (InventoryEntry.SlotAmount slot : place.slots) {
+                        JsonObject single = new JsonObject();
+                        single.addProperty("slot", slot.slot());
+                        single.addProperty("count", slot.count());
+                        slots.add(single);
+                    }
+                    entry.add("slots", slots);
+                }
+                places.add(entry);
+            }
+            item.add("sources", places);
+            items.add(item);
+        }
+        root.add("items", items);
+        return root;
+    }
+
+    /** 把一个来源里命中的条目累加进去。 */
+    private static void collect(InventorySource source, List<InventoryEntry> entries, Set<String> wanted,
+        Map<String, Found> found) {
+        for (InventoryEntry entry : entries) {
+            if (!wanted.contains(entry.id())) {
+                continue;
+            }
+            String key = entry.id() + "|" + (entry.nbt() == null ? "" : entry.nbt());
+            Found one = found.get(key);
+            if (one == null) {
+                one = new Found(entry.id(), entry.name(), entry.nbt());
+                found.put(key, one);
+            }
+            one.total += entry.count();
+            one.addPlace(source.id(), source.name(), entry.count(), entry.slots());
+        }
+    }
+
+    /** 一个被找到的物品（同 id 同 NBT）。 */
+    private static final class Found {
+
+        private final String id;
+
+        private final String name;
+
+        private final String nbt;
+
+        private final List<Place> places = new ArrayList<>();
+
+        private long total;
+
+        private Found(String id, String name, String nbt) {
+            this.id = id;
+            this.name = name;
+            this.nbt = nbt;
+        }
+
+        private void addPlace(String sourceId, String sourceName, long count, List<InventoryEntry.SlotAmount> slots) {
+            for (Place place : places) {
+                if (place.sourceId.equals(sourceId)) {
+                    place.count += count;
+                    place.slots.addAll(slots);
+                    return;
+                }
+            }
+            Place place = new Place(sourceId, sourceName);
+            place.count = count;
+            place.slots.addAll(slots);
+            places.add(place);
+        }
+    }
+
+    /** 一个来源里的数量。 */
+    private static final class Place {
+
+        private final String sourceId;
+
+        private final String sourceName;
+
+        private final List<InventoryEntry.SlotAmount> slots = new ArrayList<>();
+
+        private long count;
+
+        private Place(String sourceId, String sourceName) {
+            this.sourceId = sourceId;
+            this.sourceName = sourceName;
+        }
     }
 
     /** 限幅。 */

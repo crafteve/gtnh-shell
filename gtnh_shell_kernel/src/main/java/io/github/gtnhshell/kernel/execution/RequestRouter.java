@@ -54,6 +54,7 @@ public final class RequestRouter {
             case OpCode.LIST_BINDINGS:
             case OpCode.PROBE:
             case OpCode.LIST_ITEMS:
+            case OpCode.FIND_ITEMS:
                 enqueue(message, player, args);
                 break;
             case OpCode.JOB_STATUS:
@@ -206,7 +207,7 @@ public final class RequestRouter {
      * @return 由操作器完成为 true
      */
     private static boolean isQueueOp(int op) {
-        return op == OpCode.LIST_BINDINGS || op == OpCode.PROBE || op == OpCode.LIST_ITEMS;
+        return op == OpCode.LIST_BINDINGS || op == OpCode.PROBE || op == OpCode.LIST_ITEMS || op == OpCode.FIND_ITEMS;
     }
 
     /** 发一条结果回去。 */

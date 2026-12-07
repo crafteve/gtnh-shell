@@ -48,6 +48,9 @@ public final class KernelClient {
     /** 列库存的方法名。 */
     private static final String METHOD_LIST_ITEMS = "listItems";
 
+    /** 查找库存的方法名。 */
+    private static final String METHOD_FIND_ITEMS = "findItems";
+
     private static final Logger LOG = LogManager.getLogger("gtnh_shell_mcp");
 
     /** 列绑定表的方法。 */
@@ -67,6 +70,9 @@ public final class KernelClient {
 
     /** 列库存的方法。 */
     private static Method cachedListItems;
+
+    /** 查找库存的方法。 */
+    private static Method cachedFindItems;
 
     /** 解析失败原因，只算一次。 */
     private static ToolExecutionException cachedFailure;
@@ -167,6 +173,41 @@ public final class KernelClient {
     }
 
     /**
+     * 调内核在库存里找东西。
+     *
+     * @param console     控制台令牌
+     * @param query       原始查询词
+     * @param matched     NEI 匹配到的 id 数
+     * @param idsJson     id 清单的 JSON 数组文本
+     * @param target      all / bindings / ae / 绑定 id
+     * @param channel     item / fluid / all
+     * @param merge       是否合并同名物品
+     * @param nbt         是否按 NBT 拆组
+     * @param offset      条目偏移
+     * @param limit       每页条目数
+     * @param sourceLimit 每个物品最多列几个来源
+     * @return 内核返回的 JSON 文本
+     * @throws ToolExecutionException 桥不可用或内核抛异常
+     */
+    public static String findItems(String console, String query, int matched, String idsJson, String target,
+        String channel, boolean merge, boolean nbt, int offset, int limit, int sourceLimit)
+        throws ToolExecutionException {
+        return invoke(
+            method(METHOD_FIND_ITEMS),
+            console,
+            query == null ? "" : query,
+            matched,
+            idsJson,
+            target == null ? "" : target,
+            channel == null ? "" : channel,
+            merge,
+            nbt,
+            offset,
+            limit,
+            sourceLimit);
+    }
+
+    /**
      * 把内核返回的 JSON 文本解析成普通表。
      *
      * @param json JSON 文本
@@ -218,6 +259,8 @@ public final class KernelClient {
             resolvedMethod = cachedProbe;
         } else if (METHOD_LIST_ITEMS.equals(name)) {
             resolvedMethod = cachedListItems;
+        } else if (METHOD_FIND_ITEMS.equals(name)) {
+            resolvedMethod = cachedFindItems;
         } else {
             resolvedMethod = null;
         }
@@ -258,6 +301,19 @@ public final class KernelClient {
                 String.class,
                 boolean.class,
                 boolean.class,
+                int.class,
+                int.class);
+            cachedFindItems = type.getMethod(
+                METHOD_FIND_ITEMS,
+                String.class,
+                String.class,
+                int.class,
+                String.class,
+                String.class,
+                String.class,
+                boolean.class,
+                boolean.class,
+                int.class,
                 int.class,
                 int.class);
             LOG.info("内核桥已找到。");

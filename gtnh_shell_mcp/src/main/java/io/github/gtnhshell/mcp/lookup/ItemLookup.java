@@ -2,9 +2,11 @@ package io.github.gtnhshell.mcp.lookup;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.item.ItemStack;
 
@@ -61,6 +63,48 @@ public final class ItemLookup {
             }
         }
         return SearchField.searchParser.getFilter(query);
+    }
+
+    /**
+     * 把查询词筛成契约 id 清单，供内核按 id 统计库存。
+     *
+     * <p>
+     * 以 {@code item:} 或 {@code fluid:} 开头时按精确 id 处理，这样 {@code search_items} 的
+     * 返回值可以直接喂进来。其余走 NEI 的搜索解析器，因此中英文名、拼音、通配、正则都能用。
+     *
+     * @param query 搜索词
+     * @param max   最多返回多少个 id
+     * @return 去重后的 id 清单
+     * @throws ToolExecutionException 物品表未就绪或查询词非法
+     */
+    public static List<String> matchIds(String query, int max) throws ToolExecutionException {
+        if (query == null || query.isEmpty()) {
+            throw new ToolExecutionException("bad_query", "query must be a non-empty string.");
+        }
+        if (query.startsWith("item:") || query.startsWith("fluid:")) {
+            return List.of(query);
+        }
+        if (!ItemList.loadFinished) {
+            throw new ToolExecutionException("not_ready", "The item list is still loading; retry shortly.");
+        }
+        ItemFilter filter = filterFor(query);
+        List<String> ids = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ItemStack stack : ItemList.items) {
+            if (stack == null || stack.getItem() == null) continue;
+            try {
+                if (!filter.matches(stack)) continue;
+            } catch (RuntimeException failure) {
+                // 单个物品匹配失败不影响整轮检索。
+                continue;
+            }
+            String id = StackCodec.keyOf(stack);
+            if (seen.add(id)) {
+                ids.add(id);
+                if (ids.size() >= max) break;
+            }
+        }
+        return ids;
     }
 
     /**

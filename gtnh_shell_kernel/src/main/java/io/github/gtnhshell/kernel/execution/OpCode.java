@@ -26,5 +26,8 @@ public final class OpCode {
     /** 列库存：目录视图或某个来源的明细。 */
     public static final int LIST_ITEMS = 6;
 
+    /** 在库存里找东西：按 id 清单统计。 */
+    public static final int FIND_ITEMS = 7;
+
     private OpCode() {}
 }

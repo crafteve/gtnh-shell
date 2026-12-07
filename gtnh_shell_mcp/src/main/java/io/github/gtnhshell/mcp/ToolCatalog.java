@@ -9,6 +9,9 @@ import java.util.concurrent.TimeoutException;
 
 import net.minecraft.util.StatCollector;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonPrimitive;
+
 import io.github.gtnhshell.mcp.bridge.KernelClient;
 import io.github.gtnhshell.mcp.lookup.ItemLookup;
 import io.github.gtnhshell.mcp.lookup.Localizer;
@@ -57,6 +60,9 @@ public final class ToolCatalog {
 
     /** 列库存工具名。 */
     public static final String RUN_LIST_ITEMS_TOOL = "run_list_items";
+
+    /** 查找库存工具名。 */
+    public static final String RUN_FIND_ITEMS_TOOL = "run_find_items";
 
     /** 检索等待上限，给 MCP 层 5 秒工具超时留余量。 */
     private static final long LOOKUP_TIMEOUT_MILLIS = 4000L;
@@ -201,6 +207,28 @@ public final class ToolCatalog {
                 "List stored items by source. Directory view (all/bindings) returns one row per source with kind and "
                     + "total counts; detail view (ae or one binding id) returns items and fluids with paging. Read-only.",
                 schema(listProperties, Collections.singletonList("console"))));
+        Map<String, Object> findProperties = new LinkedHashMap<>();
+        findProperties.put("console", property("string", "Console token (UUID) the search runs against.", 64));
+        findProperties.put(
+            "query",
+            property(
+                "string",
+                "NEI search text (plain, wildcards, r/regex/, @mod, $ore, #tooltip) or a contract id like "
+                    + "item:minecraft:iron_ingot:0. Converted to ids locally, then counted on the server.",
+                256));
+        findProperties.put("target", property("string", "all (default) | bindings | ae | a binding id.", 64));
+        findProperties.put("channel", property("string", "item | fluid | all. Default all.", 8));
+        findProperties.put("merge", property("boolean", "Merge same item across slots. Default true.", 0));
+        findProperties.put("nbt", property("boolean", "Split entries by NBT token. Default false.", 0));
+        findProperties.put("offset", boundedInteger("Entry offset.", 0, 1_000_000));
+        findProperties.put("limit", boundedInteger("Entries per page (default 20, max 50).", 0, 50));
+        findProperties.put("sourceLimit", boundedInteger("Sources listed per item (default 10, max 50).", 0, 50));
+        result.add(
+            new ToolDefinition(
+                RUN_FIND_ITEMS_TOOL,
+                "Find where an item is stored. Returns matched (kinds in NEI), found (kinds with stock), returned "
+                    + "(entries this page) and a per-item breakdown by source. Read-only.",
+                schema(findProperties, java.util.Arrays.asList("console", "query"))));
         return result;
     }
 
@@ -239,6 +267,9 @@ public final class ToolCatalog {
             }
             if (RUN_PROBE_TOOL.equals(name)) {
                 return probe(arguments);
+            }
+            if (RUN_FIND_ITEMS_TOOL.equals(name)) {
+                return findItems(arguments);
             }
             if (RUN_LIST_ITEMS_TOOL.equals(name)) {
                 return bridgeResult(
@@ -308,6 +339,65 @@ public final class ToolCatalog {
         } catch (TimeoutException timeout) {
             throw new ToolExecutionException("timeout", "The lookup queue did not finish before the deadline.");
         }
+    }
+
+    /**
+     * 在库存里找东西：先在本地把查询词筛成 id，再让核芯按 id 统计。
+     *
+     * <p>
+     * 匹配留在桥里是因为服务端只有一种语言，专用服固定英文；用中文搜在服务端会静默零结果。
+     * 内核只认契约 id，不做任何字符串比较。
+     *
+     * @param arguments 入参
+     * @return 结果表
+     * @throws ToolExecutionException 参数不合法、本地检索失败或传输层失败
+     */
+    private static Map<String, Object> findItems(Map<String, Object> arguments) throws ToolExecutionException {
+        String console = requireString(arguments, "console");
+        String query = requireString(arguments, "query");
+        String target = stringArgument(arguments, "target");
+        String channel = stringArgument(arguments, "channel");
+        boolean merge = booleanArgument(arguments, "merge", true);
+        boolean nbt = booleanArgument(arguments, "nbt", false);
+        int offset = integerArgument(arguments, "offset", 0, 0, 1_000_000);
+        int limit = integerArgument(arguments, "limit", 0, 0, 50);
+        int sourceLimit = integerArgument(arguments, "sourceLimit", 0, 0, 50);
+        List<String> ids;
+        try {
+            ids = LookupQueue.submit(() -> ItemLookup.matchIds(query, 200), LOOKUP_TIMEOUT_MILLIS);
+        } catch (TimeoutException timeout) {
+            throw new ToolExecutionException("timeout", "The lookup queue did not finish before the deadline.");
+        } catch (ToolExecutionException expected) {
+            throw expected;
+        } catch (Exception other) {
+            throw new ToolExecutionException("lookup_failed", "The local item lookup failed.");
+        }
+        if (ids.isEmpty()) {
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("query", query);
+            empty.put("matched", 0);
+            empty.put("found", 0);
+            empty.put("returned", 0);
+            empty.put("items", Collections.emptyList());
+            return empty;
+        }
+        JsonArray array = new JsonArray();
+        for (String id : ids) {
+            array.add(new JsonPrimitive(id));
+        }
+        return bridgeResult(
+            KernelClient.findItems(
+                console,
+                query,
+                ids.size(),
+                array.toString(),
+                target,
+                channel,
+                merge,
+                nbt,
+                offset,
+                limit,
+                sourceLimit));
     }
 
     /**

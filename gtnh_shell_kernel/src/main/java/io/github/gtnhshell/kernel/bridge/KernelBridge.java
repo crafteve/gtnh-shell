@@ -96,6 +96,50 @@ public final class KernelBridge {
     }
 
     /**
+     * 在库存里找东西：桥已经把查询词筛成 id 清单，这里只按 id 统计。
+     *
+     * @param console     控制台令牌
+     * @param query       原始查询词，原样回显
+     * @param matched     NEI 匹配到的 id 数
+     * @param idsJson     id 清单的 JSON 数组文本
+     * @param target      all / bindings / ae / 绑定 id
+     * @param channel     item / fluid / all
+     * @param merge       是否合并同名物品
+     * @param nbt         是否按 NBT 拆组
+     * @param offset      条目偏移
+     * @param limit       每页条目数
+     * @param sourceLimit 每个物品最多列几个来源
+     * @return 结果 JSON
+     */
+    public static String findItems(String console, String query, int matched, String idsJson, String target,
+        String channel, boolean merge, boolean nbt, int offset, int limit, int sourceLimit) {
+        JsonObject args = new JsonObject();
+        args.addProperty("console", console);
+        args.addProperty("query", query);
+        args.addProperty("matched", matched);
+        try {
+            args.add(
+                "ids",
+                new com.google.gson.JsonParser().parse(idsJson)
+                    .getAsJsonArray());
+        } catch (RuntimeException e) {
+            return ResultJson.failure("bad_argument");
+        }
+        if (target != null && !target.isEmpty()) {
+            args.addProperty("target", target);
+        }
+        if (channel != null && !channel.isEmpty()) {
+            args.addProperty("channel", channel);
+        }
+        args.addProperty("merge", merge);
+        args.addProperty("nbt", nbt);
+        args.addProperty("offset", offset);
+        args.addProperty("limit", limit);
+        args.addProperty("sourceLimit", sourceLimit);
+        return send(OpCode.FIND_ITEMS, args);
+    }
+
+    /**
      * 查询一张工单。
      *
      * @param console 控制台令牌
