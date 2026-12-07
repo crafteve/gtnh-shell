@@ -60,11 +60,7 @@ public final class SingleMachineReader {
 
         List<FluidTankInfo> tanks = SlotReader.tanksOf(tile);
         if (!tanks.isEmpty()) {
-            int split = tanks.size() >= 2 ? 1 : tanks.size();
-            add(groups, SlotReader.fluidGroup("fluidIn", 0, split, tanks));
-            if (tanks.size() >= 2) {
-                add(groups, SlotReader.fluidGroup("fluidOut", 1, tanks.size(), tanks));
-            }
+            addFluidGroups(groups, machine, tanks);
             SlotReader.readFluids(tanks, 0, tanks.size(), contents);
         }
 
@@ -87,6 +83,38 @@ public final class SingleMachineReader {
             state,
             List.of(),
             null);
+    }
+
+    /**
+     * 按机器自己的开关区分进料罐与产物罐。
+     *
+     * <p>
+     * GT 的单方块机器用 hasInputFluidSlot / hasOutputFluidSlot 两个布尔决定它有几个罐、每个罐是干嘛的。
+     * 不能按「罐的数量」猜：流体提取机只有一个罐，但那是产物罐，猜成进料罐会误导调用方。
+     * 两个开关都读不到时才退回按数量猜。
+     */
+    private static void addFluidGroups(List<SlotGroup> groups, MTEBasicMachine machine, List<FluidTankInfo> tanks) {
+        Boolean hasInput = Reflect.boolField(machine, "hasInputFluidSlot");
+        Boolean hasOutput = Reflect.boolField(machine, "hasOutputFluidSlot");
+        if (Boolean.TRUE.equals(hasInput) && Boolean.TRUE.equals(hasOutput)) {
+            add(groups, SlotReader.fluidGroup("fluidIn", 0, 1, tanks));
+            add(groups, SlotReader.fluidGroup("fluidOut", 1, tanks.size(), tanks));
+            return;
+        }
+        if (Boolean.TRUE.equals(hasOutput) && !Boolean.TRUE.equals(hasInput)) {
+            add(groups, SlotReader.fluidGroup("fluidOut", 0, tanks.size(), tanks));
+            return;
+        }
+        if (Boolean.TRUE.equals(hasInput) && !Boolean.TRUE.equals(hasOutput)) {
+            add(groups, SlotReader.fluidGroup("fluidIn", 0, tanks.size(), tanks));
+            return;
+        }
+        if (tanks.size() >= 2) {
+            add(groups, SlotReader.fluidGroup("fluidIn", 0, 1, tanks));
+            add(groups, SlotReader.fluidGroup("fluidOut", 1, tanks.size(), tanks));
+        } else {
+            add(groups, SlotReader.fluidGroup("fluidIn", 0, tanks.size(), tanks));
+        }
     }
 
     /** 只把非空分组加进去。 */

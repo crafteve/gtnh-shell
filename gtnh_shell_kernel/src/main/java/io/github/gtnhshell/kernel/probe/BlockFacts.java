@@ -9,6 +9,7 @@ import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaPipeEntity;
 import gregtech.api.metatileentity.implementations.MTEHatch;
+import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 
 /**
  * 方块能力判定：只回答「这个方块能不能当端点」。
@@ -75,7 +76,9 @@ public final class BlockFacts {
      *
      * <p>
      * 控制台自己没有物品与流体槽位，会在这里被自然拒掉，不需要为它写特判。
-     * 导线、管道、线缆明确排除；GT 的机器与多方块控制器本身没有槽位也算端点，因为它们靠舱室装东西。
+     * 导线、管道、线缆明确排除；多方块控制器本身可能没有槽位，但它靠舱室装东西，所以放行。
+     * 其余 GT 机器必须有真实容量才算端点——调试发电机这类只有「是个 GT 方块」、
+     * 既没有物品槽也没有流体罐的东西不该能被绑定。
      *
      * @param tile 方块实体，可为 null
      * @return 可作为端点时为 true
@@ -87,7 +90,11 @@ public final class BlockFacts {
         if (isPipe(tile) || isHatch(tile)) {
             return false;
         }
-        return metaOf(tile) != null || hasStorage(tile);
+        IMetaTileEntity machine = metaOf(tile);
+        if (machine instanceof MTEMultiBlockBase) {
+            return true;
+        }
+        return hasStorage(tile);
     }
 
     /** 物品槽位数，取不到算零。 */
