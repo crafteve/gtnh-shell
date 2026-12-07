@@ -64,6 +64,9 @@ public final class ToolCatalog {
     /** 查找库存工具名。 */
     public static final String RUN_FIND_ITEMS_TOOL = "run_find_items";
 
+    /** 搬运工具名。 */
+    public static final String RUN_MOVE_TOOL = "run_move";
+
     /** 检索等待上限，给 MCP 层 5 秒工具超时留余量。 */
     private static final long LOOKUP_TIMEOUT_MILLIS = 4000L;
 
@@ -232,6 +235,42 @@ public final class ToolCatalog {
                     + "server. Returns matched / found / returned plus per-item sources with counts. This is the "
                     + "default tool for 'where is X'. Read-only.",
                 schema(findProperties, java.util.Arrays.asList("console", "query"))));
+        Map<String, Object> moveProperties = new LinkedHashMap<>();
+        moveProperties.put("console", property("string", "Console token (UUID) the move runs against.", 64));
+        moveProperties.put(
+            "from",
+            property("string", "Source: a binding id from run_list_bindings, or ae for the ME network.", 64));
+        moveProperties.put(
+            "to",
+            property("string", "Destination: a binding id from run_list_bindings, or ae for the ME network.", 64));
+        moveProperties.put(
+            "item",
+            property("string", "Contract id of the thing to move: item:<registryName>:<meta> or fluid:<name>.", 256));
+        moveProperties.put(
+            "count",
+            boundedInteger(
+                "How many to move: items in pieces, fluids in mB. Required. This is a wish, not a promise.",
+                1,
+                Integer.MAX_VALUE));
+        moveProperties.put(
+            "nbt",
+            property(
+                "string",
+                "NBT token from run_list_items or run_find_items with nbt=true. Omit to move any NBT variant.",
+                32));
+        moveProperties.put("fromSlot", property("string", "Optional source position key, e.g. 3 or h1:3.", 32));
+        moveProperties.put("toSlot", property("string", "Optional destination position key, e.g. 5 or h1:3.", 32));
+        moveProperties.put("steps", boundedInteger("Per-step rows to return (default 20, 0 = none, max 200).", 0, 200));
+        result.add(
+            new ToolDefinition(
+                RUN_MOVE_TOOL,
+                "Move one kind of item or fluid between a bound block and/or the ME network. Runs in a single tick "
+                    + "and is all-or-nothing: if the source has too little or the destination cannot take it all, "
+                    + "nothing moves and the error carries requested/available/capacity. Find ids first with "
+                    + "run_find_items. Gets past faces, covers and input limits on purpose, so a successful move does "
+                    + "NOT mean the machine will use the item - check with run_probe if unsure. If this call fails or "
+                    + "times out, query job_status before retrying, or you may move twice.",
+                schema(moveProperties, java.util.Arrays.asList("console", "from", "to", "item", "count"))));
         return result;
     }
 
@@ -270,6 +309,19 @@ public final class ToolCatalog {
             }
             if (RUN_PROBE_TOOL.equals(name)) {
                 return probe(arguments);
+            }
+            if (RUN_MOVE_TOOL.equals(name)) {
+                return bridgeResult(
+                    KernelClient.move(
+                        requireString(arguments, "console"),
+                        requireString(arguments, "from"),
+                        requireString(arguments, "to"),
+                        requireString(arguments, "item"),
+                        integerArgument(arguments, "count", 0, 1, Integer.MAX_VALUE),
+                        stringArgument(arguments, "nbt"),
+                        stringArgument(arguments, "fromSlot"),
+                        stringArgument(arguments, "toSlot"),
+                        integerArgument(arguments, "steps", 20, 0, 200)));
             }
             if (RUN_FIND_ITEMS_TOOL.equals(name)) {
                 return findItems(arguments);

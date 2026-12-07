@@ -51,6 +51,9 @@ public final class KernelClient {
     /** 查找库存的方法名。 */
     private static final String METHOD_FIND_ITEMS = "findItems";
 
+    /** 搬运的方法名。 */
+    private static final String METHOD_MOVE = "move";
+
     private static final Logger LOG = LogManager.getLogger("gtnh_shell_mcp");
 
     /** 列绑定表的方法。 */
@@ -73,6 +76,9 @@ public final class KernelClient {
 
     /** 查找库存的方法。 */
     private static Method cachedFindItems;
+
+    /** 搬运的方法。 */
+    private static Method cachedMove;
 
     /** 解析失败原因，只算一次。 */
     private static ToolExecutionException cachedFailure;
@@ -173,6 +179,36 @@ public final class KernelClient {
     }
 
     /**
+     * 调内核搬东西。
+     *
+     * @param console  控制台令牌
+     * @param from     来源：绑定 id 或 ae
+     * @param to       目标：绑定 id 或 ae
+     * @param item     契约 id
+     * @param count    数量；流体按 mB
+     * @param nbt      NBT token，可为 null
+     * @param fromSlot 来源位置键，可为 null
+     * @param toSlot   目标位置键，可为 null
+     * @param steps    清单返回条数
+     * @return 内核返回的 JSON 文本
+     * @throws ToolExecutionException 桥不可用或内核抛异常
+     */
+    public static String move(String console, String from, String to, String item, long count, String nbt,
+        String fromSlot, String toSlot, int steps) throws ToolExecutionException {
+        return invoke(
+            method(METHOD_MOVE),
+            console,
+            from,
+            to,
+            item,
+            count,
+            nbt == null ? "" : nbt,
+            fromSlot == null ? "" : fromSlot,
+            toSlot == null ? "" : toSlot,
+            steps);
+    }
+
+    /**
      * 调内核在库存里找东西。
      *
      * @param console     控制台令牌
@@ -261,6 +297,8 @@ public final class KernelClient {
             resolvedMethod = cachedListItems;
         } else if (METHOD_FIND_ITEMS.equals(name)) {
             resolvedMethod = cachedFindItems;
+        } else if (METHOD_MOVE.equals(name)) {
+            resolvedMethod = cachedMove;
         } else {
             resolvedMethod = null;
         }
@@ -302,6 +340,17 @@ public final class KernelClient {
                 boolean.class,
                 boolean.class,
                 int.class,
+                int.class);
+            cachedMove = type.getMethod(
+                METHOD_MOVE,
+                String.class,
+                String.class,
+                String.class,
+                String.class,
+                long.class,
+                String.class,
+                String.class,
+                String.class,
                 int.class);
             cachedFindItems = type.getMethod(
                 METHOD_FIND_ITEMS,

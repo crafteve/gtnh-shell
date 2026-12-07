@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import io.github.gtnhshell.kernel.execution.operator.FindItemsOperator;
 import io.github.gtnhshell.kernel.execution.operator.ListBindingsOperator;
 import io.github.gtnhshell.kernel.execution.operator.ListItemsOperator;
+import io.github.gtnhshell.kernel.execution.operator.MoveOperator;
 import io.github.gtnhshell.kernel.execution.operator.ProbeOperator;
 
 /**
@@ -36,6 +37,8 @@ public final class OperatorFactory {
                 return ListItemsOperator.of(consoleId, args);
             case OpCode.FIND_ITEMS:
                 return FindItemsOperator.of(consoleId, args);
+            case OpCode.MOVE:
+                return MoveOperator.of(consoleId, args);
             default:
                 return null;
         }

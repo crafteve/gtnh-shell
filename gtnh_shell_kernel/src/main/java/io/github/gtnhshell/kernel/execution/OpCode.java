@@ -29,5 +29,8 @@ public final class OpCode {
     /** 在库存里找东西：按 id 清单统计。 */
     public static final int FIND_ITEMS = 7;
 
+    /** 搬东西：把一种物品或流体从来源搬到目标。 */
+    public static final int MOVE = 8;
+
     private OpCode() {}
 }

@@ -140,6 +140,41 @@ public final class KernelBridge {
     }
 
     /**
+     * 搬东西：把一种物品或流体从来源搬到目标。
+     *
+     * @param console  控制台令牌
+     * @param from     来源：绑定 id 或 ae
+     * @param to       目标：绑定 id 或 ae
+     * @param item     契约 id
+     * @param count    数量；流体按 mB
+     * @param nbt      NBT token，可为 null
+     * @param fromSlot 来源位置键，可为 null
+     * @param toSlot   目标位置键，可为 null
+     * @param steps    清单返回条数
+     * @return 结果 JSON
+     */
+    public static String move(String console, String from, String to, String item, long count, String nbt,
+        String fromSlot, String toSlot, int steps) {
+        JsonObject args = new JsonObject();
+        args.addProperty("console", console);
+        args.addProperty("from", from);
+        args.addProperty("to", to);
+        args.addProperty("item", item);
+        args.addProperty("count", count);
+        if (nbt != null && !nbt.isEmpty()) {
+            args.addProperty("nbt", nbt);
+        }
+        if (fromSlot != null && !fromSlot.isEmpty()) {
+            args.addProperty("fromSlot", fromSlot);
+        }
+        if (toSlot != null && !toSlot.isEmpty()) {
+            args.addProperty("toSlot", toSlot);
+        }
+        args.addProperty("steps", steps);
+        return send(OpCode.MOVE, args);
+    }
+
+    /**
      * 查询一张工单。
      *
      * @param console 控制台令牌

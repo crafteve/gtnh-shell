@@ -1,0 +1,122 @@
+package io.github.gtnhshell.kernel.transfer;
+
+import java.util.List;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+
+/**
+ * 搬运结果的 JSON 投影：只拼装，不做判断。
+ *
+ * <p>
+ * 一味对齐 {@code InventoryJson} 的写法：条目按固定顺序、字段要么给要么不给，不用 {@code null}
+ * 占位。任一端是 ME 网络时，该端的位置字段整个不出现——AE 没有槽，给一个占位只会让人猜。
+ */
+public final class MoveJson {
+
+    /** ME 网络的固定 id。 */
+    private static final String AE = "ae";
+
+    private MoveJson() {}
+
+    /**
+     * 成功结果。
+     *
+     * @param request  请求
+     * @param result   执行结果
+     * @param from     来源视图
+     * @param to       目标视图
+     * @param itemName 物品显示名
+     * @return JSON
+     */
+    public static JsonObject success(MoveRequest request, MoveResult result, EndpointView from, EndpointView to,
+        String itemName) {
+        JsonObject root = new JsonObject();
+        root.add("from", endpointJson(from.id(), from.name()));
+        root.add("to", endpointJson(to.id(), to.name()));
+        JsonObject item = new JsonObject();
+        item.addProperty("id", request.itemId());
+        item.addProperty("name", itemName == null || itemName.isEmpty() ? request.itemId() : itemName);
+        if (request.nbt() != null && !request.nbt()
+            .isEmpty()) {
+            item.addProperty("nbt", request.nbt());
+        }
+        root.add("item", item);
+        root.addProperty("moved", result.moved());
+        root.addProperty("sourceLeft", result.sourceLeft());
+        addSteps(root, request, result.steps(), request.stepsLimit());
+        return root;
+    }
+
+    /**
+     * 失败结果。
+     *
+     * @param code      错误码
+     * @param requested 请求数量
+     * @param available 来源可用量
+     * @param capacity  目标容量
+     * @return JSON
+     */
+    public static JsonObject failure(String code, long requested, long available, long capacity) {
+        JsonObject root = new JsonObject();
+        root.addProperty("error", code);
+        root.addProperty("requested", requested);
+        root.addProperty("available", available);
+        root.addProperty("capacity", capacity);
+        return root;
+    }
+
+    /** 端点摘要。 */
+    private static JsonObject endpointJson(String id, String name) {
+        JsonObject json = new JsonObject();
+        json.addProperty("id", id);
+        json.addProperty("name", name);
+        return json;
+    }
+
+    /** 清单：受 stepsLimit 控制，超出时截断并给总数。 */
+    private static void addSteps(JsonObject root, MoveRequest request, List<MovePlan.Step> steps, int stepsLimit) {
+        int limit = Math.max(0, Math.min(stepsLimit, 200));
+        JsonArray array = new JsonArray();
+        if (limit > 0) {
+            for (int index = 0; index < steps.size() && index < limit; index++) {
+                array.add(stepJson(request, steps.get(index)));
+            }
+        }
+        root.add("steps", array);
+        root.addProperty("stepsTotal", steps.size());
+        root.addProperty("stepsTruncated", limit > 0 && steps.size() > limit);
+    }
+
+    /** 一条清单。 */
+    private static JsonObject stepJson(MoveRequest request, MovePlan.Step step) {
+        JsonObject json = new JsonObject();
+        if (!AE.equals(request.fromId())) {
+            json.addProperty(request.fluid() ? "fromTank" : "fromSlot", step.fromKey());
+        }
+        if (!AE.equals(request.toId())) {
+            json.addProperty(request.fluid() ? "toTank" : "toSlot", step.toKey());
+        }
+        if (request.fluid()) {
+            json.addProperty("amount", step.amount());
+        } else {
+            json.addProperty("count", step.amount());
+        }
+        return json;
+    }
+
+    /**
+     * 供内部拼装 warning 列表用。
+     *
+     * @param values 文本
+     * @return 数组
+     */
+    static JsonArray arrayOf(List<String> values) {
+        JsonArray array = new JsonArray();
+        for (String value : values) {
+            array.add(new JsonPrimitive(value));
+        }
+        return array;
+    }
+}
