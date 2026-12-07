@@ -150,7 +150,9 @@ public final class ConsoleQueue {
                     entry,
                     ResultJson.failure(
                         entry.operator()
-                            .failureCode()));
+                            .failureCode(),
+                        entry.operator()
+                            .payloadJson()));
             } else {
                 cursor++;
             }

@@ -38,6 +38,32 @@ public final class ResultJson {
     }
 
     /**
+     * 构造一个带明细的失败结果。
+     *
+     * <p>
+     * 明细是操作器自己拼的 JSON 对象，字段会并进信封；{@code state} 与 {@code code} 以本方法为准，
+     * 明细里的同名字段会被覆盖。明细不合法时退回只有错误码的形状。
+     *
+     * @param code  错误码
+     * @param extra 明细 JSON 文本，可为空
+     * @return JSON 文本
+     */
+    public static String failure(String code, String extra) {
+        if (extra == null || extra.isEmpty()) {
+            return failure(code);
+        }
+        try {
+            JsonObject root = new com.google.gson.JsonParser().parse(extra)
+                .getAsJsonObject();
+            root.addProperty("state", FAILED);
+            root.addProperty("code", code == null ? "internal_error" : code);
+            return root.toString();
+        } catch (RuntimeException e) {
+            return failure(code);
+        }
+    }
+
+    /**
      * 构造一个「还在跑」的结果。
      *
      * @param jobId 工单号

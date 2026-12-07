@@ -190,10 +190,16 @@ public final class MoveOperator implements Operator {
     /** 取物品显示名；找不到时返回 null。 */
     private static String itemName(EndpointView view, MoveRequest request) {
         for (EndpointView.Position position : view.positions()) {
-            if (position.content() != null && position.content()
-                .itemId() != null) {
-                return position.content()
-                    .itemName();
+            if (position.content() == null) {
+                continue;
+            }
+            String name = position.content()
+                .itemId() != null ? position.content()
+                    .itemName()
+                    : position.content()
+                        .fluidName();
+            if (name != null && !name.isEmpty()) {
+                return name;
             }
         }
         return null;

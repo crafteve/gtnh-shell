@@ -60,7 +60,6 @@ public final class MoveJson {
      */
     public static JsonObject failure(String code, long requested, long available, long capacity) {
         JsonObject root = new JsonObject();
-        root.addProperty("error", code);
         root.addProperty("requested", requested);
         root.addProperty("available", available);
         root.addProperty("capacity", capacity);
@@ -92,17 +91,18 @@ public final class MoveJson {
     /** 一条清单。 */
     private static JsonObject stepJson(MoveRequest request, MovePlan.Step step) {
         JsonObject json = new JsonObject();
+        if (request.fluid()) {
+            // 流体端点是整端聚合的，没有可指的罐，也就不给罐位字段。
+            json.addProperty("amount", step.amount());
+            return json;
+        }
         if (!AE.equals(request.fromId())) {
-            json.addProperty(request.fluid() ? "fromTank" : "fromSlot", step.fromKey());
+            json.addProperty("fromSlot", step.fromKey());
         }
         if (!AE.equals(request.toId())) {
-            json.addProperty(request.fluid() ? "toTank" : "toSlot", step.toKey());
+            json.addProperty("toSlot", step.toKey());
         }
-        if (request.fluid()) {
-            json.addProperty("amount", step.amount());
-        } else {
-            json.addProperty("count", step.amount());
-        }
+        json.addProperty("count", step.amount());
         return json;
     }
 
