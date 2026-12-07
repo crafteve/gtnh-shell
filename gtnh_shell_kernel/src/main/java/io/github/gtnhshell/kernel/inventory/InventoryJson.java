@@ -157,7 +157,7 @@ public final class InventoryJson {
         JsonObject item = new JsonObject();
         item.addProperty("id", entry.id());
         item.addProperty("name", entry.name());
-        item.addProperty(amountName, entry.count());
+        item.add(amountName, Quantity.json(entry.count()));
         if (entry.nbt() != null) {
             item.addProperty("nbt", entry.nbt());
         }

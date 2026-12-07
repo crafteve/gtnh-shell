@@ -427,13 +427,8 @@ public final class BlockEndpoint implements IEndpoint {
         if (!(machine instanceof MTEMultiBlockBase multi)) {
             return null;
         }
-        List<Hatched> all = hatches(multi);
-        if (index < 0 || index >= all.size()) {
-            return null;
-        }
-        return handlerOf(
-            all.get(index)
-                .hatch());
+        Hatched hatched = byIndex(hatches(multi), index);
+        return hatched == null ? null : handlerOf(hatched.hatch());
     }
 
     /** 仓自己的流体容器。 */
@@ -493,13 +488,11 @@ public final class BlockEndpoint implements IEndpoint {
             if (!(machine instanceof MTEMultiBlockBase multi)) {
                 return null;
             }
-            List<Hatched> all = hatches(multi);
-            if (index < 0 || index >= all.size()) {
+            Hatched hatched = byIndex(hatches(multi), index);
+            if (hatched == null) {
                 return null;
             }
-            IInventory inventory = inventoryOf(
-                all.get(index)
-                    .hatch());
+            IInventory inventory = inventoryOf(hatched.hatch());
             return inventory == null ? null : new SlotRef(inventory, slot);
         }
         int slot;
@@ -509,6 +502,26 @@ public final class BlockEndpoint implements IEndpoint {
             return null;
         }
         return tile instanceof IInventory inventory ? new SlotRef(inventory, slot) : null;
+    }
+
+    /**
+     * 按仓号找仓。
+     *
+     * <p>
+     * 仓号是探针遍历时的序号，不是列表下标——特殊仓（ME 仓、压缩总线）会被跳过但照样占号，
+     * 所以必须按 {@code index} 查，不能用下标取。
+     *
+     * @param hatches 摊平后的仓
+     * @param index   仓号
+     * @return 仓；没有时为 null
+     */
+    private static Hatched byIndex(List<Hatched> hatches, int index) {
+        for (Hatched hatch : hatches) {
+            if (hatch.index() == index) {
+                return hatch;
+            }
+        }
+        return null;
     }
 
     /** 顺手标脏，让服务端把改动同步下去。 */
