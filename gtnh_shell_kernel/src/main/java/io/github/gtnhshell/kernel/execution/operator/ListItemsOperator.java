@@ -105,6 +105,10 @@ public final class ListItemsOperator implements Operator {
         if (!reader.step()) {
             return Outcome.CONTINUE;
         }
+        if (reader.failureCode() != null) {
+            failureCode = reader.failureCode();
+            return Outcome.FAILED;
+        }
         String projected = project();
         if (projected == null) {
             return Outcome.FAILED;

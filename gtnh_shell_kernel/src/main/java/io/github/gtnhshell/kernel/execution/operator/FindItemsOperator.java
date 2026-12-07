@@ -162,6 +162,10 @@ public final class FindItemsOperator implements Operator {
         if (!reader.step()) {
             return Outcome.CONTINUE;
         }
+        if (reader.failureCode() != null) {
+            failureCode = reader.failureCode();
+            return Outcome.FAILED;
+        }
         payload = InventoryJson.find(query, matched, reader.sources(), ids, channel, offset, limit, sourceLimit)
             .toString();
         return Outcome.DONE;
