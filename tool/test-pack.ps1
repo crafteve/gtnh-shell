@@ -121,6 +121,7 @@ if ($NoInject) {
 function Find-BuiltJar([string]$module, [string]$name) {
   Get-ChildItem -LiteralPath (Join-Path $Root ($module + '\build\libs')) -Filter ($name + '-*.jar') |
     Where-Object { $_.Name -notlike '*-dev*' -and $_.Name -notlike '*-sources*' } |
+    Sort-Object LastWriteTime -Descending |
     Select-Object -First 1
 }
 
