@@ -13,17 +13,13 @@ import net.minecraftforge.fluids.IFluidHandler;
 import com.google.gson.JsonObject;
 
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
-import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
-import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import io.github.gtnhshell.kernel.ae.ConsoleGrid;
 import io.github.gtnhshell.kernel.console.Binding;
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
 import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
-import io.github.gtnhshell.kernel.probe.MachinePhase;
-import io.github.gtnhshell.kernel.probe.Reflect;
-import io.github.gtnhshell.kernel.probe.SingleMachineReader;
+import io.github.gtnhshell.kernel.probe.MachineState;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
 import io.github.gtnhshell.kernel.transfer.CleanJson;
 import io.github.gtnhshell.kernel.transfer.CleanLimits;
@@ -32,6 +28,7 @@ import io.github.gtnhshell.kernel.transfer.EndpointView;
 import io.github.gtnhshell.kernel.transfer.Endpoints;
 import io.github.gtnhshell.kernel.transfer.IEndpoint;
 import io.github.gtnhshell.kernel.transfer.MachineSlots;
+import io.github.gtnhshell.kernel.transfer.MachineTarget;
 import io.github.gtnhshell.kernel.transfer.MoveRequest;
 import io.github.gtnhshell.kernel.transfer.MoveStep;
 import io.github.gtnhshell.kernel.transfer.MoveStepResult;
@@ -168,32 +165,12 @@ public final class CleanOperator extends BaseOperator {
             longArg(values, "maxItem", 0L),
             longArg(values, "maxFluid", 0L),
             intArg(values, "steps", CleanLimits.DEFAULT_STEPS_LIMIT));
-        World world = console.getWorldObj();
-        if (world == null) {
-            return "console_not_loaded";
+        MachineTarget machine = MachineTarget.resolve(console, fromId);
+        if (!machine.ok()) {
+            return machine.failureCode();
         }
-        Binding binding = console.bindings()
-            .byId(fromId);
-        if (binding == null) {
-            return "not_a_machine";
-        }
-        if (binding.dim() != world.provider.dimensionId) {
-            return "dimension_mismatch";
-        }
-        if (!world.blockExists(binding.x(), binding.y(), binding.z())) {
-            return "unloaded";
-        }
-        TileEntity tile = world.getTileEntity(binding.x(), binding.y(), binding.z());
-        if (tile == null) {
-            return "unloaded";
-        }
-        IMetaTileEntity meta = metaOf(tile);
-        if (!isMachine(meta)) {
-            return "not_a_machine";
-        }
-        if (meta instanceof MTEMultiBlockBase multi && !Boolean.TRUE.equals(Reflect.boolField(multi, "mMachine"))) {
-            return "not_formed";
-        }
+        TileEntity tile = machine.tile();
+        IMetaTileEntity meta = machine.meta();
         Source source = readSource(tile, meta);
         if (source.error() != null) {
             return source.error();
@@ -206,7 +183,7 @@ public final class CleanOperator extends BaseOperator {
         if (precheck != null) {
             return precheck;
         }
-        String targetError = resolveTargets(console, world);
+        String targetError = resolveTargets(console, console.getWorldObj());
         if (targetError != null) {
             return targetError;
         }
@@ -216,29 +193,12 @@ public final class CleanOperator extends BaseOperator {
 
     /** 重读来源，搬一步；返回失败码或 null。 */
     private String advance(TileConsole console) {
-        World world = console.getWorldObj();
-        if (world == null) {
-            return "console_not_loaded";
+        MachineTarget machine = MachineTarget.resolve(console, fromId);
+        if (!machine.ok()) {
+            return machine.failureCode();
         }
-        Binding binding = console.bindings()
-            .byId(fromId);
-        if (binding == null) {
-            return "not_a_machine";
-        }
-        if (binding.dim() != world.provider.dimensionId) {
-            return "dimension_mismatch";
-        }
-        if (!world.blockExists(binding.x(), binding.y(), binding.z())) {
-            return "unloaded";
-        }
-        TileEntity tile = world.getTileEntity(binding.x(), binding.y(), binding.z());
-        if (tile == null) {
-            return "unloaded";
-        }
-        IMetaTileEntity meta = metaOf(tile);
-        if (!isMachine(meta)) {
-            return "not_a_machine";
-        }
+        TileEntity tile = machine.tile();
+        IMetaTileEntity meta = machine.meta();
         Source source = readSource(tile, meta);
         if (source.error() != null) {
             return source.error();
@@ -301,7 +261,7 @@ public final class CleanOperator extends BaseOperator {
 
     /** 读来源内容与跳过清单；运行中直接拒绝。 */
     private Source readSource(TileEntity tile, IMetaTileEntity meta) {
-        if (isRunning(meta)) {
+        if (MachineState.isRunning(meta)) {
             return Source.error("machine_running");
         }
         List<Content> contents = new ArrayList<>();
@@ -373,7 +333,7 @@ public final class CleanOperator extends BaseOperator {
         if (tile == null) {
             return null;
         }
-        if (isMachine(metaOf(tile))) {
+        if (MachineTarget.isMachine(MachineTarget.metaOf(tile))) {
             return null;
         }
         boolean items = tile instanceof IInventory;
@@ -450,34 +410,6 @@ public final class CleanOperator extends BaseOperator {
             code,
             CleanJson.failure(code, fromId, steps, skipped, steps.size())
                 .toString());
-    }
-
-    /** 机器是否在跑。 */
-    private static boolean isRunning(IMetaTileEntity meta) {
-        int now;
-        int total;
-        if (meta instanceof MTEBasicMachine single) {
-            now = single.mProgresstime;
-            total = single.mMaxProgresstime;
-        } else if (meta instanceof MTEMultiBlockBase multi) {
-            Integer nowValue = Reflect.intField(multi, "mProgresstime");
-            Integer totalValue = Reflect.intField(multi, "mMaxProgresstime");
-            now = nowValue == null ? 0 : nowValue;
-            total = totalValue == null ? 0 : totalValue;
-        } else {
-            return false;
-        }
-        return MachinePhase.RUNNING.equals(MachinePhase.of(SingleMachineReader.checkOf(meta), now, total));
-    }
-
-    /** 是不是 GT 加工机器。 */
-    private static boolean isMachine(IMetaTileEntity meta) {
-        return meta instanceof MTEBasicMachine || meta instanceof MTEMultiBlockBase;
-    }
-
-    /** 取元实体。 */
-    private static IMetaTileEntity metaOf(TileEntity tile) {
-        return tile instanceof IGregTechTileEntity gregtech ? gregtech.getMetaTileEntity() : null;
     }
 
     /** 控制台的 ME 网络是否在线。 */
