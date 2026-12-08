@@ -77,12 +77,30 @@ public final class ItemLookup {
      * @return 去重后的 id 清单
      * @throws ToolExecutionException 物品表未就绪或查询词非法
      */
+       /** 匹配结果：前几个 id 加上总数，总数不受截断影响。 */
+    public record Match(List<String> ids, int total) {}
+
     public static List<String> matchIds(String query, int max) throws ToolExecutionException {
+        return match(query, max).ids();
+    }
+
+    /**
+     * 把查询词筛成契约 id 清单，同时给出总数。
+     *
+     * <p>
+     * 只带前 {@code max} 个 id 给内核数数量，总数单独带过去，这样 AI 能看到「一万多种、只带了前 200」。
+     *
+     * @param query 搜索词
+     * @param max   最多带回多少个 id
+     * @return 前几个 id 与总数
+     * @throws ToolExecutionException 物品表未就绪或查询词非法
+     */
+    public static Match match(String query, int max) throws ToolExecutionException {
         if (query == null || query.isEmpty()) {
             throw new ToolExecutionException("bad_query", "query must be a non-empty string.");
         }
         if (query.startsWith("item:") || query.startsWith("fluid:")) {
-            return List.of(query);
+            return new Match(List.of(query), 1);
         }
         if (!ItemList.loadFinished) {
             throw new ToolExecutionException("not_ready", "The item list is still loading; retry shortly.");
@@ -90,6 +108,7 @@ public final class ItemLookup {
         ItemFilter filter = filterFor(query);
         List<String> ids = new ArrayList<>();
         Set<String> seen = new HashSet<>();
+        int total = 0;
         for (ItemStack stack : ItemList.items) {
             if (stack == null || stack.getItem() == null) continue;
             try {
@@ -100,11 +119,13 @@ public final class ItemLookup {
             }
             String id = StackCodec.keyOf(stack);
             if (seen.add(id)) {
-                ids.add(id);
-                if (ids.size() >= max) break;
+                total++;
+                if (ids.size() < max) {
+                    ids.add(id);
+                }
             }
         }
-        return ids;
+        return new Match(List.copyOf(ids), total);
     }
 
     /**

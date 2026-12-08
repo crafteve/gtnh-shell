@@ -232,8 +232,9 @@ public final class ToolCatalog {
                 RUN_FIND_ITEMS_TOOL,
                 "Find where an item is and how many there are, across all bound blocks and the ME network. The "
                     + "query is matched locally (item names, @mod, $ore, r/regex/ or a contract id) and counted on the "
-                    + "server. Returns matched / found / returned plus per-item sources with counts. This is the "
-                    + "default tool for 'where is X'. Read-only.",
+                    + "server. Returns matched / found / returned plus per-item sources with counts. matched is the "
+                    + "total hits, only the first 200 ids are counted for stock; if matched is large, narrow the "
+                    + "query. This is the default tool for 'where is X'. Read-only.",
                 schema(findProperties, java.util.Arrays.asList("console", "query"))));
         Map<String, Object> moveProperties = new LinkedHashMap<>();
         moveProperties.put("console", property("string", "Console token (UUID) the move runs against.", 64));
@@ -274,11 +275,10 @@ public final class ToolCatalog {
             new ToolDefinition(
                 RUN_MOVE_TOOL,
                 "Move one kind of item or fluid between a bound block and/or the ME network. Runs in a single tick "
-                    + "and is all-or-nothing: if the source has too little or the destination cannot take it all, "
-                    + "nothing moves and the error carries requested/available/capacity. Find ids first with "
-                    + "run_find_items. Gets past faces, covers and input limits on purpose, so a successful move does "
-                    + "NOT mean the machine will use the item - check with run_probe if unsure. If this call fails or "
-                    + "times out, query job_status before retrying, or you may move twice.",
+                    + "and may move part of the steps: on failure check moved/sourceLeft before retrying. Before "
+                    + "moving, check the destination with run_list_items and make sure it is empty. Find ids first "
+                    + "with run_find_items. Gets past faces, covers and input limits on purpose, so a successful move "
+                    + "does NOT mean the machine will use the item - check with run_probe if unsure.",
                 schema(moveProperties, java.util.Arrays.asList("console", "from", "to", "item", "count"))));
         return result;
     }
@@ -428,9 +428,9 @@ public final class ToolCatalog {
         int offset = integerArgument(arguments, "offset", 0, 0, 1_000_000);
         int limit = integerArgument(arguments, "limit", 0, 0, 50);
         int sourceLimit = integerArgument(arguments, "sourceLimit", 0, 0, 50);
-        List<String> ids;
+        ItemLookup.Match matchedIds;
         try {
-            ids = LookupQueue.submit(() -> ItemLookup.matchIds(query, 200), LOOKUP_TIMEOUT_MILLIS);
+            matchedIds = LookupQueue.submit(() -> ItemLookup.match(query, 200), LOOKUP_TIMEOUT_MILLIS);
         } catch (TimeoutException timeout) {
             throw new ToolExecutionException("timeout", "The lookup queue did not finish before the deadline.");
         } catch (ToolExecutionException expected) {
@@ -438,6 +438,8 @@ public final class ToolCatalog {
         } catch (Exception other) {
             throw new ToolExecutionException("lookup_failed", "The local item lookup failed.");
         }
+        List<String> ids = matchedIds.ids();
+        int total = matchedIds.total();
         if (ids.isEmpty()) {
             Map<String, Object> empty = new LinkedHashMap<>();
             empty.put("query", query);
@@ -455,7 +457,7 @@ public final class ToolCatalog {
             KernelClient.findItems(
                 console,
                 query,
-                ids.size(),
+                total,
                 array.toString(),
                 target,
                 channel,
