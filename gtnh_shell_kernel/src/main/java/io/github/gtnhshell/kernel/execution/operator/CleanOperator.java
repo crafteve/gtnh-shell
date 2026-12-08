@@ -271,28 +271,29 @@ public final class CleanOperator extends BaseOperator {
             return "dest_full";
         }
         MoveStepResult result = MoveStep.run(console, requestFor(content, allocation.targetId(), allocation.amount()));
+        long moved = result.moved();
+        if (moved > 0L) {
+            // 中途失败也可能已经搬了一部分：如实记账，不回滚，与搬运的 partial 契约一致。
+            CleanPlanner.subtract(remaining, key, moved);
+            expected = CleanPlanner.amounts(remaining);
+            if (fluid) {
+                movedFluid += moved;
+            } else {
+                movedItems += moved;
+            }
+            steps.add(
+                new CleanJson.StepRow(
+                    fluid ? "fluid" : "item",
+                    fluid ? content.fluidId() : content.itemId(),
+                    fluid ? null : content.nbt(),
+                    allocation.targetId(),
+                    allocation.amount(),
+                    moved));
+        }
         if (!result.ok()) {
             return result.failureCode();
         }
-        if (result.moved() <= 0L) {
-            return "dest_full";
-        }
-        CleanPlanner.subtract(remaining, key, result.moved());
-        expected = CleanPlanner.amounts(remaining);
-        if (fluid) {
-            movedFluid += result.moved();
-        } else {
-            movedItems += result.moved();
-        }
-        steps.add(
-            new CleanJson.StepRow(
-                fluid ? "fluid" : "item",
-                fluid ? content.fluidId() : content.itemId(),
-                fluid ? null : content.nbt(),
-                allocation.targetId(),
-                amount,
-                result.moved()));
-        return null;
+        return moved > 0L ? null : "dest_full";
     }
 
     /** 读来源内容与跳过清单；运行中直接拒绝。 */
@@ -302,18 +303,14 @@ public final class CleanOperator extends BaseOperator {
         }
         List<Content> contents = new ArrayList<>();
         if (itemsEnabled) {
-            for (MachineSlots.ItemSlot slot : MachineSlots.items(tile)) {
-                if (slot.uncleanable() || slot.content() == null) {
-                    continue;
+            for (MachineSlots.ItemSlot slot : MachineSlots.items(tile, true)) {
+                if (slot.content() != null) {
+                    contents.add(slot.content());
                 }
-                contents.add(slot.content());
             }
         }
         if (fluidsEnabled) {
-            for (MachineSlots.FluidSlot slot : MachineSlots.fluids(tile)) {
-                if (slot.uncleanable()) {
-                    continue;
-                }
+            for (MachineSlots.FluidSlot slot : MachineSlots.fluids(tile, true)) {
                 contents.addAll(slot.contents());
             }
         }

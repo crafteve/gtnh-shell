@@ -102,10 +102,24 @@ public final class MachineSlots {
      * @return 位置列表；不是容器时为空
      */
     public static List<ItemSlot> items(TileEntity tile) {
+        return items(tile, false);
+    }
+
+    /**
+     * 列出一个方块的全部物品位置。
+     *
+     * @param tile            方块实体
+     * @param skipUncleanable 是否跳过会自动补充内容的仓
+     * @return 位置列表；不是容器时为空
+     */
+    public static List<ItemSlot> items(TileEntity tile, boolean skipUncleanable) {
         List<ItemSlot> slots = new ArrayList<>();
         IMetaTileEntity machine = metaOf(tile);
         if (machine instanceof MTEMultiBlockBase multi) {
             for (HatchRef ref : hatches(multi)) {
+                if (skipUncleanable && ref.uncleanable()) {
+                    continue;
+                }
                 IInventory inventory = inventoryOf(ref.hatch());
                 if (inventory == null) {
                     continue;
@@ -151,11 +165,25 @@ public final class MachineSlots {
      * @return 位置列表；不是流体容器时为空
      */
     public static List<FluidSlot> fluids(TileEntity tile) {
+        return fluids(tile, false);
+    }
+
+    /**
+     * 列出一个方块的全部流体位置。
+     *
+     * @param tile            方块实体
+     * @param skipUncleanable 是否跳过会自动补充内容的仓
+     * @return 位置列表；不是流体容器时为空
+     */
+    public static List<FluidSlot> fluids(TileEntity tile, boolean skipUncleanable) {
         List<FluidSlot> slots = new ArrayList<>();
         IMetaTileEntity machine = metaOf(tile);
         if (machine instanceof MTEMultiBlockBase multi) {
             for (HatchRef ref : hatches(multi)) {
                 if (!ref.inputHatch() && !ref.outputHatch()) {
+                    continue;
+                }
+                if (skipUncleanable && ref.uncleanable()) {
                     continue;
                 }
                 slots.add(
