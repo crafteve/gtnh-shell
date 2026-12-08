@@ -20,6 +20,8 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Fix gradlew executable bit
+        run: chmod +x gradlew
       - name: Build tagged module
         run: |
           TAG="${GITHUB_REF_NAME}"
