@@ -35,6 +35,7 @@ public final class MoveJson {
     public static JsonObject success(MoveRequest request, MoveResult result, EndpointView from, EndpointView to,
         String itemName) {
         JsonObject root = new JsonObject();
+        root.addProperty("state", "done");
         root.add("from", endpointJson(from.id(), from.name()));
         root.add("to", endpointJson(to.id(), to.name()));
         JsonObject item = new JsonObject();
