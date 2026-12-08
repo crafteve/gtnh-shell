@@ -7,6 +7,7 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 
+import gregtech.api.interfaces.IConfigurationCircuitSupport;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
@@ -88,9 +89,44 @@ public final class MachineSlots {
      * @return 仓列表
      */
     public static List<HatchRef> hatches(MTEMultiBlockBase multi) {
+        return collect(multi, false);
+    }
+
+    /**
+     * 摊平一个多方块的全部仓，包含 ME 与压缩仓。
+     *
+     * <p>
+     * 配电路要用这一份：ME 输入总线与压缩总线虽然库存是虚拟视图，但它们的虚拟电路板槽是真的，
+     * 不能跟搬运共用「跳过特殊仓」的过滤。
+     *
+     * @param multi 控制器
+     * @return 全部仓，顺序与 {@link HatchOrder} 一致
+     */
+    public static List<HatchRef> allHatches(MTEMultiBlockBase multi) {
+        return collect(multi, true);
+    }
+
+    /**
+     * 有虚拟电路板槽的仓：只认 {@code IConfigurationCircuitSupport}。
+     *
+     * @param multi 控制器
+     * @return 有电路槽的仓
+     */
+    public static List<HatchRef> circuitHatches(MTEMultiBlockBase multi) {
+        List<HatchRef> result = new ArrayList<>();
+        for (HatchRef ref : allHatches(multi)) {
+            if (ref.hatch() instanceof IConfigurationCircuitSupport) {
+                result.add(ref);
+            }
+        }
+        return result;
+    }
+
+    /** 按是否包含特殊仓摊平。 */
+    private static List<HatchRef> collect(MTEMultiBlockBase multi, boolean includeSpecial) {
         List<HatchRef> hatches = new ArrayList<>();
         for (HatchOrder.Group group : HatchOrder.groups(multi)) {
-            addAll(hatches, group.hatches(), group.input(), group.output());
+            addAll(hatches, group.hatches(), group.input(), group.output(), includeSpecial);
         }
         return hatches;
     }
@@ -224,12 +260,13 @@ public final class MachineSlots {
     }
 
     /** 批量加仓；输入输出分类由列表本身决定。 */
-    private static void addAll(List<HatchRef> out, List<? extends MetaTileEntity> list, boolean input, boolean output) {
+    private static void addAll(List<HatchRef> out, List<? extends MetaTileEntity> list, boolean input, boolean output,
+        boolean includeSpecial) {
         if (list == null) {
             return;
         }
         for (MetaTileEntity hatch : list) {
-            if (hatch == null || isSpecial(hatch)) {
+            if (hatch == null || (!includeSpecial && isSpecial(hatch))) {
                 continue;
             }
             boolean inputBus = input && hatch instanceof MTEHatchInputBus;

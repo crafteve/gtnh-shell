@@ -8,6 +8,7 @@ import io.github.gtnhshell.kernel.execution.operator.ListBindingsOperator;
 import io.github.gtnhshell.kernel.execution.operator.ListItemsOperator;
 import io.github.gtnhshell.kernel.execution.operator.MoveOperator;
 import io.github.gtnhshell.kernel.execution.operator.ProbeOperator;
+import io.github.gtnhshell.kernel.execution.operator.SetCircuitOperator;
 
 /**
  * 操作码到操作器的唯一映射。
@@ -42,6 +43,8 @@ public final class OperatorFactory {
                 return MoveOperator.of(consoleId, args);
             case OpCode.CLEAN:
                 return CleanOperator.of(consoleId, args);
+            case OpCode.SET_CIRCUIT:
+                return SetCircuitOperator.of(consoleId, args);
             default:
                 return null;
         }

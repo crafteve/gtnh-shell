@@ -57,6 +57,7 @@ public final class RequestRouter {
             case OpCode.FIND_ITEMS:
             case OpCode.MOVE:
             case OpCode.CLEAN:
+            case OpCode.SET_CIRCUIT:
                 enqueue(message, player, args);
                 break;
             case OpCode.JOB_STATUS:
@@ -213,7 +214,8 @@ public final class RequestRouter {
             || op == OpCode.LIST_ITEMS
             || op == OpCode.FIND_ITEMS
             || op == OpCode.MOVE
-            || op == OpCode.CLEAN;
+            || op == OpCode.CLEAN
+            || op == OpCode.SET_CIRCUIT;
     }
 
     /** 发一条结果回去。 */

@@ -35,5 +35,8 @@ public final class OpCode {
     /** 清场：把一台机器的输入输出槽与罐搬到网络或仓库。 */
     public static final int CLEAN = 9;
 
+    /** 配电路：把一台机器的虚拟电路板槽统一设成同一号或清空。 */
+    public static final int SET_CIRCUIT = 10;
+
     private OpCode() {}
 }
