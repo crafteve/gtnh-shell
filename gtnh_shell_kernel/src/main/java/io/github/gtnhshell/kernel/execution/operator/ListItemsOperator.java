@@ -2,7 +2,6 @@ package io.github.gtnhshell.kernel.execution.operator;
 
 import com.google.gson.JsonObject;
 
-import io.github.gtnhshell.kernel.execution.Operator;
 import io.github.gtnhshell.kernel.inventory.InventoryJson;
 import io.github.gtnhshell.kernel.inventory.InventoryReader;
 import io.github.gtnhshell.kernel.inventory.InventorySource;
@@ -14,7 +13,7 @@ import io.github.gtnhshell.kernel.inventory.InventorySource;
  * 分片推进：{@link InventoryReader} 每 tick 只读固定数量的来源，读完再投影。绑定表可能有
  * 上百条，一口气读完会顶穿 tick 预算。
  */
-public final class ListItemsOperator implements Operator {
+public final class ListItemsOperator extends BaseOperator {
 
     /** 控制台令牌。 */
     private final String consoleId;
@@ -40,12 +39,6 @@ public final class ListItemsOperator implements Operator {
     /** 读取器，首次推进时创建。 */
     private InventoryReader reader;
 
-    /** 结果文本。 */
-    private String payload;
-
-    /** 失败码。 */
-    private String failureCode;
-
     private ListItemsOperator(String consoleId, String target, String channel, boolean merge, boolean nbt, int offset,
         int limit) {
         this.consoleId = consoleId;
@@ -65,15 +58,16 @@ public final class ListItemsOperator implements Operator {
      * @return 操作器；参数不合法时为 null
      */
     public static ListItemsOperator of(String consoleId, JsonObject args) {
-        String target = string(args, "target", "all");
-        String channel = string(args, "channel", "all");
+        Args values = Args.of(args);
+        String target = values.string("target", "all");
+        String channel = values.string("channel", "all");
         if (!"item".equals(channel) && !"fluid".equals(channel) && !"all".equals(channel)) {
             return null;
         }
-        Boolean merge = bool(args, "merge");
-        Boolean nbt = bool(args, "nbt");
-        Integer offset = integer(args, "offset");
-        Integer limit = integer(args, "limit");
+        Boolean merge = values.bool("merge");
+        Boolean nbt = values.bool("nbt");
+        Integer offset = values.integer("offset");
+        Integer limit = values.integer("limit");
         if (offset == null || offset < 0 || limit == null || limit < 0) {
             return null;
         }
@@ -137,60 +131,5 @@ public final class ListItemsOperator implements Operator {
             .get(0);
         return InventoryJson.detail(target, channel, source, offset, limit)
             .toString();
-    }
-
-    @Override
-    public String payloadJson() {
-        return payload;
-    }
-
-    @Override
-    public String failureCode() {
-        return failureCode;
-    }
-
-    /** 取字符串参数。 */
-    private static String string(JsonObject args, String name, String fallback) {
-        if (args == null || !args.has(name)
-            || args.get(name)
-                .isJsonNull()) {
-            return fallback;
-        }
-        try {
-            return args.get(name)
-                .getAsString();
-        } catch (RuntimeException e) {
-            return fallback;
-        }
-    }
-
-    /** 取布尔参数；缺省或类型不对返回 null。 */
-    private static Boolean bool(JsonObject args, String name) {
-        if (args == null || !args.has(name)
-            || args.get(name)
-                .isJsonNull()) {
-            return null;
-        }
-        try {
-            return args.get(name)
-                .getAsBoolean();
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    /** 取整数参数；缺省或类型不对返回 null。 */
-    private static Integer integer(JsonObject args, String name) {
-        if (args == null || !args.has(name)
-            || args.get(name)
-                .isJsonNull()) {
-            return null;
-        }
-        try {
-            return args.get(name)
-                .getAsInt();
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 }

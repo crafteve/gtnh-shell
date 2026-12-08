@@ -54,6 +54,31 @@ public final class MoveJson {
     /**
      * 失败结果。
      *
+     * <p>
+     * 失败也带搬了多少：部分步骤成功时 {@code moved} 大于 0，调用方重试前必须先看这里。
+     *
+     * @param code       错误码
+     * @param requested  请求数量
+     * @param available  来源可用量
+     * @param capacity   目标容量
+     * @param moved      已搬运量
+     * @param sourceLeft 来源剩余量
+     * @return JSON
+     */
+    public static JsonObject failure(String code, long requested, long available, long capacity, long moved,
+        long sourceLeft) {
+        JsonObject root = new JsonObject();
+        root.add("requested", Quantity.json(requested));
+        root.add("available", Quantity.json(available));
+        root.add("capacity", Quantity.json(capacity));
+        root.add("moved", Quantity.json(moved));
+        root.add("sourceLeft", Quantity.json(sourceLeft));
+        return root;
+    }
+
+    /**
+     * 失败结果（尚未开始搬运时用，搬了多少记为 0）。
+     *
      * @param code      错误码
      * @param requested 请求数量
      * @param available 来源可用量
@@ -61,11 +86,7 @@ public final class MoveJson {
      * @return JSON
      */
     public static JsonObject failure(String code, long requested, long available, long capacity) {
-        JsonObject root = new JsonObject();
-        root.add("requested", Quantity.json(requested));
-        root.add("available", Quantity.json(available));
-        root.add("capacity", Quantity.json(capacity));
-        return root;
+        return failure(code, requested, available, capacity, 0L, 0L);
     }
 
     /** 端点摘要。 */

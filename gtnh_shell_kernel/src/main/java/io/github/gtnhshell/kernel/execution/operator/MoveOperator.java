@@ -7,7 +7,6 @@ import com.google.gson.JsonObject;
 
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
 import io.github.gtnhshell.kernel.console.TileConsole;
-import io.github.gtnhshell.kernel.execution.Operator;
 import io.github.gtnhshell.kernel.transfer.EndpointView;
 import io.github.gtnhshell.kernel.transfer.Endpoints;
 import io.github.gtnhshell.kernel.transfer.IEndpoint;
@@ -28,7 +27,7 @@ import io.github.gtnhshell.kernel.transfer.MoveResult;
  * 单 tick 不等于不会丢回执，所以结果照样进工单结果表；调用方重试之前应当先查 {@code job_status}，
  * 否则可能搬两次。
  */
-public final class MoveOperator implements Operator {
+public final class MoveOperator extends BaseOperator {
 
     /** 清单默认返回条数。 */
     private static final int DEFAULT_STEPS = 20;
@@ -44,12 +43,6 @@ public final class MoveOperator implements Operator {
 
     /** 请求参数。 */
     private final JsonObject args;
-
-    /** 结果文本。 */
-    private String payload;
-
-    /** 失败码。 */
-    private String failureCode;
 
     private MoveOperator(String consoleId, JsonObject args) {
         this.consoleId = consoleId;
@@ -73,11 +66,12 @@ public final class MoveOperator implements Operator {
         if (console == null) {
             return fail("console_not_loaded", 0L, 0L, 0L);
         }
-        String fromId = string("from");
-        String toId = string("to");
-        String itemId = string("item");
-        Long count = integer("count");
-        if (isEmpty(fromId) || isEmpty(toId) || isEmpty(itemId) || count == null || count <= 0L) {
+        Args values = Args.of(args);
+        String fromId = values.stringOrNull("from");
+        String toId = values.stringOrNull("to");
+        String itemId = values.stringOrNull("item");
+        Long count = values.longValue("count");
+        if (Args.isEmpty(fromId) || Args.isEmpty(toId) || Args.isEmpty(itemId) || count == null || count <= 0L) {
             return fail("bad_argument", count == null ? 0L : count, 0L, 0L);
         }
         boolean fluid = itemId.startsWith("fluid:");
@@ -85,27 +79,27 @@ public final class MoveOperator implements Operator {
             return fail("bad_item", count, 0L, 0L);
         }
         if (fromId.equals(toId)) {
-            String fromSlot = string("fromSlot");
-            String toSlot = string("toSlot");
-            if (isEmpty(fromSlot) || isEmpty(toSlot) || fromSlot.equals(toSlot)) {
+            String fromSlot = values.stringOrNull("fromSlot");
+            String toSlot = values.stringOrNull("toSlot");
+            if (Args.isEmpty(fromSlot) || Args.isEmpty(toSlot) || fromSlot.equals(toSlot)) {
                 return fail("same_endpoint", count, 0L, 0L);
             }
         }
-        String fromSlot = string("fromSlot");
-        String toSlot = string("toSlot");
-        String fromHatch = string("fromHatch");
-        String toHatch = string("toHatch");
+        String fromSlot = values.stringOrNull("fromSlot");
+        String toSlot = values.stringOrNull("toSlot");
+        String fromHatch = values.stringOrNull("fromHatch");
+        String toHatch = values.stringOrNull("toHatch");
         if (fluid) {
             // 流体按仓寻址：GT 里一个仓就是一个罐，没有「第几个罐」这回事。
-            if (!isEmpty(fromSlot) || !isEmpty(toSlot)) {
+            if (!Args.isEmpty(fromSlot) || !Args.isEmpty(toSlot)) {
                 return fail("bad_argument", count, 0L, 0L);
             }
-        } else if (!isEmpty(fromHatch) || !isEmpty(toHatch)) {
+        } else if (!Args.isEmpty(fromHatch) || !Args.isEmpty(toHatch)) {
             return fail("bad_argument", count, 0L, 0L);
         }
         String fromKey = fluid ? fromHatch : fromSlot;
         String toKey = fluid ? toHatch : toSlot;
-        if ((AE.equals(fromId) && !isEmpty(fromKey)) || (AE.equals(toId) && !isEmpty(toKey))) {
+        if ((AE.equals(fromId) && !Args.isEmpty(fromKey)) || (AE.equals(toId) && !Args.isEmpty(toKey))) {
             return fail("bad_slot", count, 0L, 0L);
         }
         int maxStack = 64;
@@ -126,19 +120,19 @@ public final class MoveOperator implements Operator {
             itemId,
             fluid,
             count,
-            string("nbt"),
+            values.stringOrNull("nbt"),
             fromId,
             toId,
             fromKey,
             toKey,
-            stepsLimit(),
+            stepsLimit(values),
             maxStack);
         EndpointView fromView = from.view(request, false);
         EndpointView toView = to.view(request, true);
-        if (!isEmpty(fromKey) && !hasPosition(fromView, fromKey)) {
+        if (!Args.isEmpty(fromKey) && !hasPosition(fromView, fromKey)) {
             return fail("bad_slot", count, 0L, 0L);
         }
-        if (!isEmpty(toKey) && !hasPosition(toView, toKey)) {
+        if (!Args.isEmpty(toKey) && !hasPosition(toView, toKey)) {
             return fail("bad_slot", count, 0L, 0L);
         }
         fromView = MovePlanner.restrict(fromView, request.fromKey());
@@ -150,27 +144,28 @@ public final class MoveOperator implements Operator {
         }
         MoveResult result = MoveExecutor.run(plan, request, from, to);
         if (result.failureCode() != null) {
-            return fail(result.failureCode(), count, plan.available(), plan.capacity());
+            return fail(
+                result.failureCode(),
+                count,
+                plan.available(),
+                plan.capacity(),
+                result.moved(),
+                result.sourceLeft());
         }
         payload = MoveJson.success(request, result, fromView, toView, itemName(fromView, request))
             .toString();
         return Outcome.DONE;
     }
 
-    @Override
-    public String payloadJson() {
-        return payload;
-    }
-
-    @Override
-    public String failureCode() {
-        return failureCode;
-    }
-
     /** 记一个失败结果。 */
     private Outcome fail(String code, long requested, long available, long capacity) {
+        return fail(code, requested, available, capacity, 0L, 0L);
+    }
+
+    /** 记一个失败结果，带上已搬运量。 */
+    private Outcome fail(String code, long requested, long available, long capacity, long moved, long sourceLeft) {
         failureCode = code;
-        payload = MoveJson.failure(code, requested, available, capacity)
+        payload = MoveJson.failure(code, requested, available, capacity, moved, sourceLeft)
             .toString();
         return Outcome.FAILED;
     }
@@ -229,45 +224,11 @@ public final class MoveOperator implements Operator {
     }
 
     /** 清单条数，缺省 20，上限 200。 */
-    private int stepsLimit() {
-        Long value = integer("steps");
+    private int stepsLimit(Args values) {
+        Long value = values.longValue("steps");
         if (value == null) {
             return DEFAULT_STEPS;
         }
         return (int) Math.max(0L, Math.min(MAX_STEPS, value));
-    }
-
-    /** 取字符串参数，空串当没有。 */
-    private String string(String key) {
-        try {
-            if (!args.has(key) || args.get(key)
-                .isJsonNull()) {
-                return null;
-            }
-            String value = args.get(key)
-                .getAsString();
-            return value == null || value.isEmpty() ? null : value;
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    /** 取整数参数。 */
-    private Long integer(String key) {
-        try {
-            if (!args.has(key) || args.get(key)
-                .isJsonNull()) {
-                return null;
-            }
-            return args.get(key)
-                .getAsLong();
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    /** 空串判断。 */
-    private static boolean isEmpty(String value) {
-        return value == null || value.isEmpty();
     }
 }

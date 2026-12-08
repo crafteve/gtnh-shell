@@ -7,7 +7,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import io.github.gtnhshell.kernel.execution.Operator;
 import io.github.gtnhshell.kernel.inventory.InventoryJson;
 import io.github.gtnhshell.kernel.inventory.InventoryReader;
 
@@ -21,7 +20,7 @@ import io.github.gtnhshell.kernel.inventory.InventoryReader;
  * <p>
  * 与列库存共用读取与分片：绑定表可能有上百条，不能一次读完。
  */
-public final class FindItemsOperator implements Operator {
+public final class FindItemsOperator extends BaseOperator {
 
     /** 单次最多接受的 id 数。 */
     private static final int MAX_IDS = 200;
@@ -61,12 +60,6 @@ public final class FindItemsOperator implements Operator {
 
     /** 读取器。 */
     private InventoryReader reader;
-
-    /** 结果文本。 */
-    private String payload;
-
-    /** 失败码。 */
-    private String failureCode;
 
     private FindItemsOperator(String consoleId, String query, int matched, List<String> ids, String target,
         String channel, boolean merge, boolean nbt, int offset, int limit, int sourceLimit) {
@@ -115,18 +108,19 @@ public final class FindItemsOperator implements Operator {
         if (ids.isEmpty() || ids.size() > MAX_IDS) {
             return null;
         }
-        String query = string(args, "query", "");
-        String target = string(args, "target", "all");
-        String channel = string(args, "channel", "all");
+        Args values = Args.of(args);
+        String query = values.string("query", "");
+        String target = values.string("target", "all");
+        String channel = values.string("channel", "all");
         if (!"item".equals(channel) && !"fluid".equals(channel) && !"all".equals(channel)) {
             return null;
         }
-        Boolean merge = bool(args, "merge");
-        Boolean nbt = bool(args, "nbt");
-        Integer matched = integer(args, "matched");
-        Integer offset = integer(args, "offset");
-        Integer limit = integer(args, "limit");
-        Integer sourceLimit = integer(args, "sourceLimit");
+        Boolean merge = values.bool("merge");
+        Boolean nbt = values.bool("nbt");
+        Integer matched = values.integer("matched");
+        Integer offset = values.integer("offset");
+        Integer limit = values.integer("limit");
+        Integer sourceLimit = values.integer("sourceLimit");
         if (offset == null || offset < 0 || limit == null || limit < 0) {
             return null;
         }
@@ -169,60 +163,5 @@ public final class FindItemsOperator implements Operator {
         payload = InventoryJson.find(query, matched, reader.sources(), ids, channel, offset, limit, sourceLimit)
             .toString();
         return Outcome.DONE;
-    }
-
-    @Override
-    public String payloadJson() {
-        return payload;
-    }
-
-    @Override
-    public String failureCode() {
-        return failureCode;
-    }
-
-    /** 取字符串参数。 */
-    private static String string(JsonObject args, String name, String fallback) {
-        if (args == null || !args.has(name)
-            || args.get(name)
-                .isJsonNull()) {
-            return fallback;
-        }
-        try {
-            return args.get(name)
-                .getAsString();
-        } catch (RuntimeException e) {
-            return fallback;
-        }
-    }
-
-    /** 取布尔参数。 */
-    private static Boolean bool(JsonObject args, String name) {
-        if (args == null || !args.has(name)
-            || args.get(name)
-                .isJsonNull()) {
-            return null;
-        }
-        try {
-            return args.get(name)
-                .getAsBoolean();
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    /** 取整数参数。 */
-    private static Integer integer(JsonObject args, String name) {
-        if (args == null || !args.has(name)
-            || args.get(name)
-                .isJsonNull()) {
-            return null;
-        }
-        try {
-            return args.get(name)
-                .getAsInt();
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 }

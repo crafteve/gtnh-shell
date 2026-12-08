@@ -8,7 +8,6 @@ import com.google.gson.JsonObject;
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
 import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
-import io.github.gtnhshell.kernel.execution.Operator;
 
 /**
  * 列出某个控制台的全部绑定：一次读表就完事，永远在第一次推进时就结束。
@@ -21,16 +20,10 @@ import io.github.gtnhshell.kernel.execution.Operator;
  * 它代表「纯读、单 tick 内可完成」这一类操作器，其余操作器（等待机器加工、搬运物品）
  * 按同一接口写，区别只是会多次返回 CONTINUE 或 WAITING。
  */
-public final class ListBindingsOperator implements Operator {
+public final class ListBindingsOperator extends BaseOperator {
 
     /** 目标控制台令牌，每次推进都按令牌现查，不缓存实例。 */
     private final String consoleId;
-
-    /** 结果文本。 */
-    private String payload;
-
-    /** 失败码。 */
-    private String failureCode;
 
     /**
      * 构造。
@@ -85,13 +78,4 @@ public final class ListBindingsOperator implements Operator {
         return Outcome.DONE;
     }
 
-    @Override
-    public String payloadJson() {
-        return payload;
-    }
-
-    @Override
-    public String failureCode() {
-        return failureCode;
-    }
 }

@@ -8,7 +8,6 @@ import com.google.gson.JsonObject;
 import io.github.gtnhshell.kernel.console.Binding;
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
 import io.github.gtnhshell.kernel.console.TileConsole;
-import io.github.gtnhshell.kernel.execution.Operator;
 import io.github.gtnhshell.kernel.identity.IdentityReader;
 import io.github.gtnhshell.kernel.probe.BlockReader;
 import io.github.gtnhshell.kernel.probe.json.SnapshotJson;
@@ -22,7 +21,7 @@ import io.github.gtnhshell.kernel.probe.snapshot.ProbeDepth;
  * 目标可以是绑定 id，也可以是显式坐标。按 id 探测时用绑定表里现算的名字；按坐标探测时
  * 名字直接取方块自己的身份——两种入口共用同一套采集与投影，不会出现两套口径。
  */
-public final class ProbeOperator implements Operator {
+public final class ProbeOperator extends BaseOperator {
 
     /** 控制台令牌。 */
     private final String consoleId;
@@ -45,12 +44,6 @@ public final class ProbeOperator implements Operator {
     /** 输出详细程度。 */
     private final ProbeDepth depth;
 
-    /** 结果文本。 */
-    private String payload;
-
-    /** 失败码。 */
-    private String failureCode;
-
     private ProbeOperator(String consoleId, String targetId, int dim, int x, int y, int z, ProbeDepth depth) {
         this.consoleId = consoleId;
         this.targetId = targetId;
@@ -69,31 +62,20 @@ public final class ProbeOperator implements Operator {
      * @return 操作器；参数不全时为 null，由路由层回 bad_argument
      */
     public static ProbeOperator of(String consoleId, JsonObject args) {
-        String targetId = args.has("target") && !args.get("target")
-            .isJsonNull() ? args.get("target")
-                .getAsString() : null;
-        ProbeDepth depth = ProbeDepth.of(
-            args.has("depth") && !args.get("depth")
-                .isJsonNull() ? args.get("depth")
-                    .getAsString() : null);
-        if (targetId != null && !targetId.isEmpty()) {
+        Args values = Args.of(args);
+        String targetId = values.stringOrNull("target");
+        ProbeDepth depth = ProbeDepth.of(values.stringOrNull("depth"));
+        if (!Args.isEmpty(targetId)) {
             return new ProbeOperator(consoleId, targetId, 0, 0, 0, 0, depth);
         }
-        if (!args.has("dim") || !args.has("x") || !args.has("y") || !args.has("z")) {
+        Integer dim = values.integer("dim");
+        Integer x = values.integer("x");
+        Integer y = values.integer("y");
+        Integer z = values.integer("z");
+        if (dim == null || x == null || y == null || z == null) {
             return null;
         }
-        return new ProbeOperator(
-            consoleId,
-            null,
-            args.get("dim")
-                .getAsInt(),
-            args.get("x")
-                .getAsInt(),
-            args.get("y")
-                .getAsInt(),
-            args.get("z")
-                .getAsInt(),
-            depth);
+        return new ProbeOperator(consoleId, null, dim, x, y, z, depth);
     }
 
     @Override
@@ -141,13 +123,4 @@ public final class ProbeOperator implements Operator {
         return Outcome.DONE;
     }
 
-    @Override
-    public String payloadJson() {
-        return payload;
-    }
-
-    @Override
-    public String failureCode() {
-        return failureCode;
-    }
 }

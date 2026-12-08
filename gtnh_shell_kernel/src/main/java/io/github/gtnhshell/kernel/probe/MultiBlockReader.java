@@ -49,14 +49,9 @@ public final class MultiBlockReader {
     public static BlockSnapshot read(TileEntity tile, Target target, BlockInfo block, BlockIdentity identity,
         MTEMultiBlockBase machine) {
         List<Hatch> hatches = new ArrayList<>();
-        addAll(hatches, machine.mInputBusses);
-        addAll(hatches, machine.mOutputBusses);
-        addAll(hatches, machine.mInputHatches);
-        addAll(hatches, machine.mOutputHatches);
-        addAll(hatches, machine.mEnergyHatches);
-        addAll(hatches, machine.mDynamoHatches);
-        addAll(hatches, machine.mMaintenanceHatches);
-        addAll(hatches, machine.mMufflerHatches);
+        for (HatchOrder.Group group : HatchOrder.groups(machine)) {
+            addAll(hatches, group.hatches());
+        }
 
         Boolean formed = Reflect.boolField(machine, "mMachine");
         List<String> structureErrors = structureErrorsOf(machine);

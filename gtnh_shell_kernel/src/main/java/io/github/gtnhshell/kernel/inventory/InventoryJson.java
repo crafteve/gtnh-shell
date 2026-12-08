@@ -78,10 +78,12 @@ public final class InventoryJson {
             }
             if (!"fluid".equals(channel)) {
                 item.addProperty("itemsTotal", source.itemKinds());
+                item.addProperty("itemsKinds", distinctIds(source.items()));
                 item.add("itemsCount", Quantity.json(source.itemCount()));
             }
             if (!"item".equals(channel)) {
                 item.addProperty("fluidsTotal", source.fluidKinds());
+                item.addProperty("fluidsKinds", distinctIds(source.fluids()));
                 item.add("fluidsCount", Quantity.json(source.fluidAmount()));
             }
             array.add(item);
@@ -119,10 +121,12 @@ public final class InventoryJson {
         head.addProperty("name", source.name());
         if (!"fluid".equals(channel)) {
             head.addProperty("itemsTotal", source.itemKinds());
+            head.addProperty("itemsKinds", distinctIds(source.items()));
             head.add("itemsCount", Quantity.json(source.itemCount()));
         }
         if (!"item".equals(channel)) {
             head.addProperty("fluidsTotal", source.fluidKinds());
+            head.addProperty("fluidsKinds", distinctIds(source.fluids()));
             head.add("fluidsCount", Quantity.json(source.fluidAmount()));
         }
         if (!source.loaded()) {
@@ -198,6 +202,15 @@ public final class InventoryJson {
         target.add(arrayName, array);
     }
 
+    /** 按契约去重数种类，NBT 变体只算一种。 */
+    private static int distinctIds(List<InventoryEntry> entries) {
+        Set<String> ids = new HashSet<>();
+        for (InventoryEntry entry : entries) {
+            ids.add(entry.id());
+        }
+        return ids.size();
+    }
+
     /** 排序后分页。 */
     private static Page<InventoryEntry> page(List<InventoryEntry> entries, int offset, int limit) {
         List<InventoryEntry> sorted = new ArrayList<>(entries);
@@ -239,14 +252,11 @@ public final class InventoryJson {
         }
         List<Found> ordered = new ArrayList<>(found.values());
         ordered.sort((left, right) -> Long.compare(right.total, left.total));
-        int distinctIds = 0;
-        String lastId = null;
+        Set<String> distinct = new HashSet<>();
         for (Found one : ordered) {
-            if (!one.id.equals(lastId)) {
-                distinctIds++;
-                lastId = one.id;
-            }
+            distinct.add(one.id);
         }
+        int distinctIds = distinct.size();
         int from = Math.min(offset, ordered.size());
         int to = Math.min(from + pageLimit, ordered.size());
         JsonObject root = new JsonObject();

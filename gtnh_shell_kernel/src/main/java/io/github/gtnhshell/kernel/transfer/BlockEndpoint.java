@@ -527,21 +527,17 @@ public final class BlockEndpoint implements IEndpoint {
     }
 
     /**
-     * 摊平一个多方块的全部仓，顺序与探针一致。
+     * 摊平一个多方块的全部仓，顺序与探针一致，只多一步跳过特殊仓。
      *
      * @param multi 控制器
      * @return 仓列表
      */
     private static List<Hatched> hatches(MTEMultiBlockBase multi) {
         List<Hatched> hatches = new ArrayList<>();
-        addAll(hatches, multi.mInputBusses, true, false);
-        addAll(hatches, multi.mOutputBusses, false, true);
-        addAll(hatches, multi.mInputHatches, true, false);
-        addAll(hatches, multi.mOutputHatches, false, true);
-        addAll(hatches, multi.mEnergyHatches, false, false);
-        addAll(hatches, multi.mDynamoHatches, false, false);
-        addAll(hatches, multi.mMaintenanceHatches, false, false);
-        addAll(hatches, multi.mMufflerHatches, false, false);
+        for (io.github.gtnhshell.kernel.probe.HatchOrder.Group group : io.github.gtnhshell.kernel.probe.HatchOrder
+            .groups(multi)) {
+            addAll(hatches, group.hatches(), group.input(), group.output());
+        }
         return hatches;
     }
 
