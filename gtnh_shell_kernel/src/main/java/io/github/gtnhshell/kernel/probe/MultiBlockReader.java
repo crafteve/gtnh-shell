@@ -200,12 +200,7 @@ public final class MultiBlockReader {
     /** 电路槽里的配置值。 */
     private static Integer circuitAt(IInventory inventory, int slot) {
         try {
-            net.minecraft.item.ItemStack stack = inventory.getStackInSlot(slot);
-            if (stack == null || stack.getTagCompound() == null) {
-                return null;
-            }
-            net.minecraft.nbt.NBTTagCompound tag = stack.getTagCompound();
-            return tag.hasKey("configuration") ? tag.getInteger("configuration") : null;
+            return CircuitValue.of(inventory.getStackInSlot(slot));
         } catch (RuntimeException e) {
             return null;
         }

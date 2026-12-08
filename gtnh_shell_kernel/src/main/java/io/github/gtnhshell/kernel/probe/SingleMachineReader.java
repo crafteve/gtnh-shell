@@ -7,7 +7,6 @@ import java.util.Map;
 
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.fluids.FluidTankInfo;
 
@@ -170,18 +169,13 @@ public final class SingleMachineReader {
         return value instanceof Number ? ((Number) value).longValue() : null;
     }
 
-    /** 电路配置：读电路槽里物品的 NBT。 */
+    /** 电路配置：读电路槽里物品的电路号。 */
     private static Integer circuitOf(IInventory inventory, int slot) {
         if (inventory == null || slot < 0 || slot >= inventory.getSizeInventory()) {
             return null;
         }
         try {
-            ItemStack stack = inventory.getStackInSlot(slot);
-            if (stack == null || stack.getTagCompound() == null) {
-                return null;
-            }
-            NBTTagCompound tag = stack.getTagCompound();
-            return tag.hasKey("configuration") ? tag.getInteger("configuration") : null;
+            return CircuitValue.of(inventory.getStackInSlot(slot));
         } catch (RuntimeException e) {
             return null;
         }
