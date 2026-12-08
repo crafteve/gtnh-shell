@@ -1,8 +1,9 @@
 # 桥契约（kernel ↔ mcp）
 
-> 状态：已定稿（2026-12-07，v3）· 本文件是两家唯一要一致的执行接口，改它先补用例。
+> 状态：已定稿（2026-12-08，v4）· 本文件是两家唯一要一致的执行接口，改它先补用例。
 >
 > v3 增补：`probe`、`listItems`、`findItems` 三个门面方法与对应操作码 5/6/7。
+> v4 增补：`move`、`clean`、`setCircuit` 三个门面方法与操作码 8/9/10。
 
 ## 为什么走网络包
 
@@ -23,6 +24,9 @@
   public static String probe(String console, String target, int dim, int x, int y, int z, String depth)
   public static String listItems(String console, String target, String channel, boolean merge, boolean nbt, int offset, int limit)
   public static String findItems(String console, String query, int matched, String idsJson, String target, String channel, boolean merge, boolean nbt, int offset, int limit, int sourceLimit)
+  public static String move(String console, String from, String to, String item, long count, String nbt, String fromSlot, String toSlot, String fromHatch, String toHatch, int steps)
+  public static String clean(String console, String from, String to, String scope, int kindsLimit, long maxItem, long maxFluid, int steps)
+  public static String setCircuit(String console, String target, int circuit)
 返回：JSON 文本，顶层必带 "state"
 ```
 
@@ -57,6 +61,9 @@
 | 5 | `PROBE` | 是 |
 | 6 | `LIST_ITEMS` | 是 |
 | 7 | `FIND_ITEMS` | 是 |
+| 8 | `MOVE` | 是 |
+| 9 | `CLEAN` | 是 |
+| 10 | `SET_CIRCUIT` | 是 |
 
 ## 执行模型
 
@@ -104,6 +111,24 @@
 | `job_unknown` | 结果不存在或已过期（附「动作可能已执行」提醒） |
 | `bad_target` | 库存目标既不是保留字也不是合法绑定 id |
 | `ae_offline` | 目标只要 ME 网络，但节点不活跃或网络无电 |
+| `not_a_machine` | 绑定目标不是 GT 单方块或多方块控制器 |
+| `not_formed` | 多方块没有成形 |
+| `machine_running` | 机器正在加工，清场与配电路都拒绝 |
+| `bad_circuit` | 电路号不在 0–24 |
+| `not_configurable` | 机器没有任何虚拟电路板槽 |
+| `write_failed` | 写虚拟电路板槽时 GT 抛异常 |
+| `same_endpoint` | 来源与目标是同一端点且同一位置 |
+| `bad_slot` | 槽位键不存在或越界 |
+| `source_short` | 来源数量不够（严格模式一件不搬） |
+| `dest_full` | 目标装不下（严格模式一件不搬） |
+| `dest_rejected` | 目标拒收这种内容 |
+| `too_many_kinds` | 来源内容种类超过 kindsLimit |
+| `too_much_item` | 单种物品超过 maxItem |
+| `too_much_fluid` | 单种流体超过 maxFluid |
+| `no_target` | 没接 ME 网络且绑定表里没有可用容器 |
+| `source_increased` | 清场过程中来源数量变多（外部补料） |
+| `dimension_mismatch` | 绑定与控制台不在同一维度 |
+| `unloaded` | 目标区块未加载 |
 | `internal_error` | 操作器抛异常 |
 
 ## 状态
@@ -128,6 +153,35 @@
 `job_status` / `job_cancel`：结果表里的原文，或 `{"state":"running","job":"r-…"}`，或 `job_unknown`。
 
 `job_list`：`{"state":"done","console":…,"running":[{"job":…,"state":"queued"}],"completed":[{"job":…}]}`。
+
+`run_move`：
+
+```json
+{"state":"done",
+ "from":{"id":"b-…","name":"箱子"},"to":{"id":"ae","name":"ME 网络"},
+ "item":{"id":"item:minecraft:iron_ingot:0","name":"铁锭"},
+ "moved":16,"sourceLeft":0,
+ "steps":[{"toSlot":"5","count":16}],"stepsTotal":1,"stepsTruncated":false}
+```
+
+`run_clean`：
+
+```json
+{"state":"done","from":"b-…","targets":["ae","b-…"],
+ "steps":[{"kind":"circuit","id":"h-8f3a","previous":5,"changed":true},
+          {"kind":"item","id":"item:minecraft:iron_ingot:0","to":"ae","requested":13,"moved":13}],
+ "stepsTotal":2,"stepsTruncated":false,"skipped":[],
+ "movedItems":13,"movedFluid":0}
+```
+
+`run_set_circuit`：
+
+```json
+{"state":"done","target":"b-…","circuit":5,"kind":"multiblock",
+ "hatches":[{"id":"h-8f3a","previous":3,"current":5,"changed":true},
+            {"id":"h-9c11","previous":5,"current":5,"changed":false}],
+ "changedCount":1,"skipped":[]}
+```
 
 ## 流程
 
