@@ -315,9 +315,9 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_CLEAN_TOOL,
-                "Clean up a GT machine before preparing it: move every item in its input/output slots and every "
-                    + "fluid in its tanks to the ME network or a bound container. Refuses while the machine is "
-                    + "running. Auto-refilling hatches such as the water reservoir are skipped and reported. Runs "
+                "Workspace cleanup before preparing a GT machine: clear its input/output slots and tanks to the "
+                    + "ME network or a bound container so the workspace is empty for the next job. This is NOT for "
+                    + "collecting products - use run_move for that. Refuses while the machine is running. Auto-refilling hatches such as the water reservoir are skipped and reported. Runs "
                     + "across ticks: if it takes longer than two seconds the call returns running with a job id; poll "
                     + "job_status. Stops at the first failure and does NOT roll back what already moved - read steps "
                     + "before retrying. Cancelling returns only cancelled, so inspect the machine before retrying.",
