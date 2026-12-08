@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'kernel-*'
+      - 'mcp-*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build tagged module
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          echo "Tag: $TAG"
+          if [[ "$TAG" == kernel-* ]]; then
+            ./gradlew --no-daemon buildKernel
+          elif [[ "$TAG" == mcp-* ]]; then
+            ./gradlew --no-daemon buildMcp
+          else
+            echo "Unknown tag prefix: $TAG"
+            exit 1
+          fi
+      - name: Collect jar
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          mkdir -p dist
+          if [[ "$TAG" == kernel-* ]]; then
+            ls gtnh_shell_kernel/build/libs/
+            cp gtnh_shell_kernel/build/libs/gtnh_shell_kernel-*.jar dist/ 2>/dev/null || true
+          else
+            ls gtnh_shell_mcp/build/libs/
+            cp gtnh_shell_mcp/build/libs/gtnh_shell_mcp-*.jar dist/ 2>/dev/null || true
+          fi
+          ls dist/
+          rm -f dist/*-dev.jar dist/*-sources.jar
+          ls dist/
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.jar
+          generate_release_notes: true
