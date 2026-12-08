@@ -182,8 +182,8 @@ public final class McpEndpoint implements AutoCloseable {
                     .description(definition.getDescription())
                     .annotations(
                         McpSchema.ToolAnnotations.builder()
-                            .readOnlyHint(true)
-                            .destructiveHint(false)
+                            .readOnlyHint(definition.isReadOnly())
+                            .destructiveHint(!definition.isReadOnly())
                             .build())
                     .build();
                 builder.toolCall(tool, (context, request) -> executeTool(context, request));

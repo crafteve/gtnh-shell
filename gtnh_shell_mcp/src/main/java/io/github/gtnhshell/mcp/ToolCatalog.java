@@ -208,7 +208,8 @@ public final class ToolCatalog {
             new ToolDefinition(
                 RUN_MOVE_TOOL,
                 "在绑定方块和/或 ME 网络之间搬一种物品或流体。单 tick 执行，可能只搬一部分：失败时先看 moved/sourceLeft 再重试。搬之前用 run_list_items 看目标是否为空。先用 run_find_items 找 id。会有意绕过面、盖板与输入限制，所以搬成功不等于机器会用——不确定就用 run_probe 看。",
-                schema(moveProperties, java.util.Arrays.asList("console", "from", "to", "item", "count"))));
+                schema(moveProperties, java.util.Arrays.asList("console", "from", "to", "item", "count")),
+                false));
         Map<String, Object> cleanProperties = new LinkedHashMap<>();
         cleanProperties.put("console", property("string", "控制台令牌。可从控制台方块或绑定杖取得。", 64));
         cleanProperties.put("from", property("string", "来源 GT 机器的绑定 id。必须是单方块机器或已成形多方块控制器；普通容器会被拒绝。", 64));
@@ -222,7 +223,8 @@ public final class ToolCatalog {
             new ToolDefinition(
                 RUN_CLEAN_TOOL,
                 "工作前清场：把一台 GT 机器输入/输出槽与罐里的东西清到 ME 网络或绑定容器，让工作区为下一步腾空。机器运行中会拒绝。蓄水仓这类自动补充的舱室会跳过并报告。跨 tick 执行：超过两秒会返回 running + 工单号，用 job_status 轮询。遇到第一个失败就停，且不回滚已经搬走的部分——重试前先读 steps。取消只返回 cancelled，重试前先看现场。",
-                schema(cleanProperties, java.util.Arrays.asList("console", "from"))));
+                schema(cleanProperties, java.util.Arrays.asList("console", "from")),
+                false));
         Map<String, Object> circuitProperties = new LinkedHashMap<>();
         circuitProperties.put("console", property("string", "控制台令牌。可从控制台方块或绑定杖取得。", 64));
         circuitProperties.put("target", property("string", "GT 机器的绑定 id：单方块机器或已成形多方块控制器。", 64));
@@ -231,7 +233,8 @@ public final class ToolCatalog {
             new ToolDefinition(
                 RUN_SET_CIRCUIT_TOOL,
                 "配一台 GT 机器的虚拟电路板槽：0 清空，1–24 设为对应编程电路。单方块写它自己的电路槽；多方块把所有输入总线与特殊仓统一设成同一号（控制器本身没有电路槽）。只碰 getCircuitSlot() 那一格，不扫描普通槽位、不碰真实物品——真实电路板是库存，用 run_move 搬。机器运行中会拒绝。失败即停，不回滚已经写好的槽；会覆盖旧电路且不返还旧编程电路。控制台队列是轮转的：run_clean 跨 tick 期间排队的 run_set_circuit 可能穿插，等 job 结束再改电路。",
-                schema(circuitProperties, java.util.Arrays.asList("console", "target", "circuit"))));
+                schema(circuitProperties, java.util.Arrays.asList("console", "target", "circuit")),
+                false));
         return result;
     }
 
