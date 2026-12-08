@@ -46,7 +46,7 @@ jobs:
             cp gtnh_shell_mcp/build/libs/gtnh_shell_mcp-*.jar dist/ 2>/dev/null || true
           fi
           ls dist/
-          rm -f dist/*-dev.jar dist/*-sources.jar
+          rm -f dist/*-dev*.jar dist/*-sources*.jar
           ls dist/
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
