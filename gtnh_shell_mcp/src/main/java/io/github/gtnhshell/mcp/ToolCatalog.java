@@ -70,6 +70,9 @@ public final class ToolCatalog {
     /** 清场工具名。 */
     public static final String RUN_CLEAN_TOOL = "run_clean";
 
+    /** 配电路工具名。 */
+    public static final String RUN_SET_CIRCUIT_TOOL = "run_set_circuit";
+
     /** 检索等待上限，给 MCP 层 5 秒工具超时留余量。 */
     private static final long LOOKUP_TIMEOUT_MILLIS = 4000L;
 
@@ -220,6 +223,15 @@ public final class ToolCatalog {
                 RUN_CLEAN_TOOL,
                 "工作前清场：把一台 GT 机器输入/输出槽与罐里的东西清到 ME 网络或绑定容器，让工作区为下一步腾空。机器运行中会拒绝。蓄水仓这类自动补充的舱室会跳过并报告。跨 tick 执行：超过两秒会返回 running + 工单号，用 job_status 轮询。遇到第一个失败就停，且不回滚已经搬走的部分——重试前先读 steps。取消只返回 cancelled，重试前先看现场。",
                 schema(cleanProperties, java.util.Arrays.asList("console", "from"))));
+        Map<String, Object> circuitProperties = new LinkedHashMap<>();
+        circuitProperties.put("console", property("string", "控制台令牌。可从控制台方块或绑定杖取得。", 64));
+        circuitProperties.put("target", property("string", "GT 机器的绑定 id：单方块机器或已成形多方块控制器。", 64));
+        circuitProperties.put("circuit", boundedInteger("电路号：0 清空，1–24 设为对应编程电路。", 0, 24));
+        result.add(
+            new ToolDefinition(
+                RUN_SET_CIRCUIT_TOOL,
+                "配一台 GT 机器的虚拟电路板槽：0 清空，1–24 设为对应编程电路。单方块写它自己的电路槽；多方块把所有输入总线与特殊仓统一设成同一号（控制器本身没有电路槽）。只碰 getCircuitSlot() 那一格，不扫描普通槽位、不碰真实物品——真实电路板是库存，用 run_move 搬。机器运行中会拒绝。失败即停，不回滚已经写好的槽；会覆盖旧电路且不返还旧编程电路。控制台队列是轮转的：run_clean 跨 tick 期间排队的 run_set_circuit 可能穿插，等 job 结束再改电路。",
+                schema(circuitProperties, java.util.Arrays.asList("console", "target", "circuit"))));
         return result;
     }
 
@@ -285,6 +297,15 @@ public final class ToolCatalog {
                         integerArgument(arguments, "maxItem", 0, 0, Integer.MAX_VALUE),
                         integerArgument(arguments, "maxFluid", 0, 0, Integer.MAX_VALUE),
                         integerArgument(arguments, "steps", 20, 0, 200)));
+            }
+            if (RUN_SET_CIRCUIT_TOOL.equals(name)) {
+                int circuit = integerArgument(arguments, "circuit", -1, 0, 24);
+                if (circuit < 0) {
+                    throw new ToolExecutionException("bad_argument", "circuit must be an integer between 0 and 24.");
+                }
+                return bridgeResult(
+                    KernelClient
+                        .setCircuit(requireString(arguments, "console"), requireString(arguments, "target"), circuit));
             }
             if (RUN_FIND_ITEMS_TOOL.equals(name)) {
                 return findItems(arguments);

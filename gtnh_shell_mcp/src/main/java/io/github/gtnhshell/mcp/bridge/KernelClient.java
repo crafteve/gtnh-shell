@@ -57,6 +57,9 @@ public final class KernelClient {
     /** 清场的方法名。 */
     private static final String METHOD_CLEAN = "clean";
 
+    /** 配电路的方法名。 */
+    private static final String METHOD_SET_CIRCUIT = "setCircuit";
+
     private static final Logger LOG = LogManager.getLogger("gtnh_shell_mcp");
 
     /** 列绑定表的方法。 */
@@ -85,6 +88,9 @@ public final class KernelClient {
 
     /** 清场的方法。 */
     private static Method cachedClean;
+
+    /** 配电路的方法。 */
+    private static Method cachedSetCircuit;
 
     /** 解析失败原因，只算一次。 */
     private static ToolExecutionException cachedFailure;
@@ -131,6 +137,19 @@ public final class KernelClient {
             maxItem,
             maxFluid,
             steps);
+    }
+
+    /**
+     * 调内核配电路。
+     *
+     * @param console 控制台令牌
+     * @param target  绑定 id
+     * @param circuit 0–24；0 清空
+     * @return 内核返回的 JSON 文本
+     * @throws ToolExecutionException 桥不可用或内核抛异常
+     */
+    public static String setCircuit(String console, String target, int circuit) throws ToolExecutionException {
+        return invoke(method(METHOD_SET_CIRCUIT), console, target, circuit);
     }
 
     /**
@@ -339,6 +358,8 @@ public final class KernelClient {
             resolvedMethod = cachedMove;
         } else if (METHOD_CLEAN.equals(name)) {
             resolvedMethod = cachedClean;
+        } else if (METHOD_SET_CIRCUIT.equals(name)) {
+            resolvedMethod = cachedSetCircuit;
         } else {
             resolvedMethod = null;
         }
@@ -404,6 +425,7 @@ public final class KernelClient {
                 long.class,
                 long.class,
                 int.class);
+            cachedSetCircuit = type.getMethod(METHOD_SET_CIRCUIT, String.class, String.class, int.class);
             cachedFindItems = type.getMethod(
                 METHOD_FIND_ITEMS,
                 String.class,

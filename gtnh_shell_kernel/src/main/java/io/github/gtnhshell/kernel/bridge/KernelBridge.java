@@ -226,6 +226,25 @@ public final class KernelBridge {
     }
 
     /**
+     * 配电路：把一台 GT 机器的虚拟电路板槽统一设成同一号，或清空。
+     *
+     * <p>
+     * 只碰 {@code getCircuitSlot()} 那一格：0 清空，1–24 写编程电路；真实物品与普通槽位不归这里管。
+     *
+     * @param console 控制台令牌
+     * @param target  绑定 id
+     * @param circuit 0–24；0 清空
+     * @return 结果 JSON
+     */
+    public static String setCircuit(String console, String target, int circuit) {
+        JsonObject args = new JsonObject();
+        args.addProperty("console", console);
+        args.addProperty("target", target);
+        args.addProperty("circuit", circuit);
+        return send(OpCode.SET_CIRCUIT, args);
+    }
+
+    /**
      * 查询一张工单。
      *
      * @param console 控制台令牌
