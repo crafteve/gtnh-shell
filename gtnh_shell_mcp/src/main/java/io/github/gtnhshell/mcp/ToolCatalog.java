@@ -86,241 +86,139 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 HELLO_TOOL,
-                "Connectivity check. Always returns hello. Read-only.",
+                "连通性检查，总是返回 hello。只读。",
                 schema(new LinkedHashMap<>(), Collections.emptyList())));
         Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put(
-            "query",
-            property(
-                "string",
-                "NEI search text: plain text, @modname, $oredict, #tooltip, &id, wildcards ? and *, or r/regex/ in extended mode.",
-                256));
-        properties.put("offset", boundedInteger("Zero-based index of the first match.", 0, 1_000_000));
-        properties
-            .put("limit", boundedInteger("Maximum entries to return (default 20, max 50).", 1, ItemLookup.MAX_LIMIT));
+        properties.put("query", property("string", "NEI 搜索词：普通文本、@模组名、$矿词、#tooltip、&id、通配符 ? 与 *，扩展模式下可写 r/正则/。", 256));
+        properties.put("offset", boundedInteger("从第几条开始，0 起。", 0, 1_000_000));
+        properties.put("limit", boundedInteger("最多返回多少条（默认 20，上限 50）。", 1, ItemLookup.MAX_LIMIT));
         result.add(
             new ToolDefinition(
                 SEARCH_ITEMS_TOOL,
-                "Search NEI's loaded item and fluid list. Returns contract IDs (item:<registryName>:<meta> or fluid:<name>) "
-                    + "that can be fed to recipe lookups. Read-only; paginated.",
+                "搜索 NEI 已加载的物品与流体。返回契约 id（item:<注册名>:<meta> 或 fluid:<名字>），可喂给配方查询。只读，分页。",
                 schema(properties, Collections.singletonList("query"))));
         Map<String, Object> recipeProperties = new LinkedHashMap<>();
-        recipeProperties.put(
-            "target",
-            property("string", "Contract id from search_items: item:<registryName>:<meta> or fluid:<name>.", 256));
+        recipeProperties.put("target", property("string", "search_items 给的契约 id：item:<注册名>:<meta> 或 fluid:<名字>。", 256));
+        recipeProperties.put("type", property("string", "锁定上一次摘要返回的某个配方类型 id。", 256));
+        recipeProperties.put("offset", boundedInteger("配方偏移，仅在给了 type 时使用。", 0, 1_000_000));
+        recipeProperties.put("limit", boundedInteger("每页配方数，仅在给了 type 时使用（默认 20，上限 50）。", 1, RecipeLookup.MAX_LIMIT));
+        recipeProperties.put("limitGroups", boundedInteger("摘要模式下列多少种配方类型（默认 30，上限 30）。", 1, RecipeLookup.MAX_GROUPS));
         recipeProperties
-            .put("type", property("string", "Lock onto one recipe type id returned by a previous summary call.", 256));
-        recipeProperties.put("offset", boundedInteger("Recipe offset, only used when type is set.", 0, 1_000_000));
-        recipeProperties.put(
-            "limit",
-            boundedInteger(
-                "Recipes per page, only used when type is set (default 20, max 50).",
-                1,
-                RecipeLookup.MAX_LIMIT));
-        recipeProperties.put(
-            "limitGroups",
-            boundedInteger("Recipe types to list in summary mode (default 30, max 30).", 1, RecipeLookup.MAX_GROUPS));
-        recipeProperties.put(
-            "limitPerGroup",
-            boundedInteger(
-                "Preview recipes per type in summary mode (default 5, max 10).",
-                1,
-                RecipeLookup.MAX_PER_GROUP));
+            .put("limitPerGroup", boundedInteger("摘要模式下每种类型预览几条配方（默认 5，上限 10）。", 1, RecipeLookup.MAX_PER_GROUP));
         result.add(
             new ToolDefinition(
                 SEARCH_RECIPES_TOOL,
-                "Query NEI crafting recipes (what this item is made from). Without type: one entry per recipe type, "
-                    + "with preview machines and recipes. With type: full machine list plus a paginated recipe page. "
-                    + "Read-only.",
+                "查 NEI 合成配方（这个物品由什么做出来）。不给 type：每种配方类型一条，带预览机器与配方；给 type：完整机器列表加分页配方。只读。",
                 schema(recipeProperties, Collections.singletonList("target"))));
         result.add(
             new ToolDefinition(
                 SEARCH_USAGES_TOOL,
-                "Query NEI usages (what this item is used for). Without type: one entry per recipe type, with preview "
-                    + "machines and recipes. With type: full machine list plus a paginated recipe page. Read-only.",
+                "查 NEI 用途（这个物品用来做什么）。不给 type：每种配方类型一条，带预览机器与配方；给 type：完整机器列表加分页配方。只读。",
                 schema(recipeProperties, Collections.singletonList("target"))));
         Map<String, Object> consoleProperties = new LinkedHashMap<>();
-        consoleProperties.put(
-            "console",
-            property(
-                "string",
-                "Console token (UUID), copied to the clipboard by right-clicking a factory console block.",
-                64));
+        consoleProperties.put("console", property("string", "控制台令牌（UUID），右键工厂控制台方块可复制到剪贴板。", 64));
         result.add(
             new ToolDefinition(
                 RUN_LIST_BINDINGS_TOOL,
-                "List every binding of one factory console. Returns {state, console, dim, x, y, z, revision, count, "
-                    + "bindings[]}. Server-authoritative read: needs the console chunk loaded, not the player nearby. "
-                    + "If it does not finish within two seconds the reply is {state:'running', job} instead.",
+                "列出某个工厂控制台的全部绑定。返回 {state, console, dim, x, y, z, revision, count, bindings[]}。服务端权威读取：需要控制台所在区块加载，不需要玩家在旁边。两秒内没完成会回 {state:'running', job}。",
                 schema(consoleProperties, Collections.singletonList("console"))));
         Map<String, Object> jobProperties = new LinkedHashMap<>();
-        jobProperties.put("console", property("string", "Console token (UUID) the job was started on.", 64));
-        jobProperties
-            .put("job", property("string", "Job id: the r-xxxxxxxx value returned by a run_ tool or by job_list.", 64));
+        jobProperties.put("console", property("string", "发起该工单的控制台令牌（UUID）。", 64));
+        jobProperties.put("job", property("string", "工单号：run_ 工具或 job_list 返回的 r-xxxxxxxx。", 64));
         result.add(
             new ToolDefinition(
                 JOB_STATUS_TOOL,
-                "Read one job: {state:'queued'|'running'|'done'|'failed'|'cancelled'}. Finished results are kept for "
-                    + "30 minutes. If nothing is found the reply says whether the work may already have run.",
+                "查一张工单：{state:'queued'|'running'|'done'|'failed'|'cancelled'}。完成结果保留 30 分钟。查不到时会说明动作可能已经执行过。",
                 schema(jobProperties, java.util.Arrays.asList("console", "job"))));
         result.add(
             new ToolDefinition(
                 JOB_CANCEL_TOOL,
-                "Cancel one job. A job that already finished returns its final state instead.",
+                "取消一张工单。已经结束的工单会返回它的终态。",
                 schema(jobProperties, java.util.Arrays.asList("console", "job"))));
         result.add(
             new ToolDefinition(
                 JOB_LIST_TOOL,
-                "List the jobs of one console: still running ones plus results kept in the last 30 minutes.",
+                "列出一个控制台的工单：还在跑的，加上最近 30 分钟的结果。",
                 schema(consoleProperties, Collections.singletonList("console"))));
         Map<String, Object> probeProperties = new LinkedHashMap<>();
-        probeProperties.put("console", property("string", "Console token (UUID) the probe runs against.", 64));
-        probeProperties.put(
-            "target",
-            property(
-                "string",
-                "Binding id from run_list_bindings. Omit it and pass dim/x/y/z to probe an arbitrary block.",
-                64));
-        probeProperties.put("dim", boundedInteger("Dimension id, only used when target is omitted.", -1000, 1000));
-        probeProperties.put("x", boundedInteger("Block x, only used when target is omitted.", -30000000, 30000000));
-        probeProperties.put("y", boundedInteger("Block y, only used when target is omitted.", -1000, 1000));
-        probeProperties.put("z", boundedInteger("Block z, only used when target is omitted.", -30000000, 30000000));
-        probeProperties.put("depth", property("string", "summary | standard | full. Default standard.", 16));
+        probeProperties.put("console", property("string", "探测所用的控制台令牌（UUID）。", 64));
+        probeProperties.put("target", property("string", "run_list_bindings 给的绑定 id。省略时改用 dim/x/y/z 探测任意方块。", 64));
+        probeProperties.put("dim", boundedInteger("维度 id，仅在省略 target 时使用。", -1000, 1000));
+        probeProperties.put("x", boundedInteger("方块 x，仅在省略 target 时使用。", -30000000, 30000000));
+        probeProperties.put("y", boundedInteger("方块 y，仅在省略 target 时使用。", -1000, 1000));
+        probeProperties.put("z", boundedInteger("方块 z，仅在省略 target 时使用。", -30000000, 30000000));
+        probeProperties.put("depth", property("string", "summary | standard | full，默认 standard。", 16));
         result.add(
             new ToolDefinition(
                 RUN_PROBE_TOOL,
-                "Probe one block: structure (slot roles, limits, fluid tanks), contents, machine config and live "
-                    + "state (phase, progress, current recipe, check result, shutdown). Read-only. Coverage field tells "
-                    + "how much is known: gt_multiblock | gt_single | inventory | unknown.",
+                "探测一个方块：结构（槽位角色、上限、流体罐）、内容、机器配置与运行状态（阶段、进度、当前配方、检查结果、停机原因）。只读。coverage 字段表示了解程度：gt_multiblock | gt_single | inventory | unknown。",
                 schema(probeProperties, Collections.singletonList("console"))));
         Map<String, Object> listProperties = new LinkedHashMap<>();
-        listProperties.put("console", property("string", "Console token (UUID) the inventory read runs against.", 64));
-        listProperties.put(
-            "target",
-            property(
-                "string",
-                "all (default) | bindings | ae | a binding id. Directory view for all/bindings, detail view otherwise.",
-                64));
-        listProperties.put("channel", property("string", "item | fluid | all. Default all.", 8));
-        listProperties.put("merge", property("boolean", "Merge same item across slots. Default true.", 0));
-        listProperties.put("nbt", property("boolean", "Split entries by NBT token. Default false.", 0));
-        listProperties.put("offset", boundedInteger("Entry offset, detail view only.", 0, 1_000_000));
+        listProperties.put("console", property("string", "库存读取所用的控制台令牌（UUID）。", 64));
         listProperties
-            .put("limit", boundedInteger("Entries per page (default 20 directory / 50 detail, max 200).", 0, 200));
+            .put("target", property("string", "all（默认）| bindings | ae | 绑定 id。all/bindings 是目录视图，其余是明细视图。", 64));
+        listProperties.put("channel", property("string", "item | fluid | all，默认 all。", 8));
+        listProperties.put("merge", property("boolean", "是否合并跨槽的同种物品，默认 true。", 0));
+        listProperties.put("nbt", property("boolean", "是否按 NBT token 拆分条目，默认 false。", 0));
+        listProperties.put("offset", boundedInteger("条目偏移，仅明细视图。", 0, 1_000_000));
+        listProperties.put("limit", boundedInteger("每页条数（目录默认 20 / 明细默认 50，上限 200）。", 0, 200));
         result.add(
             new ToolDefinition(
                 RUN_LIST_ITEMS_TOOL,
-                "Browse what is stored. target=all|bindings returns one row per source (kind and total counts only); "
-                    + "target=ae or a binding id returns that source's items and fluids with paging. Use this to look "
-                    + "around; to find one specific item use run_find_items instead. Read-only.",
+                "浏览库存。target=all|bindings 每个来源一行（只给种类与总数）；target=ae 或绑定 id 给出该来源的物品与流体，分页。用来看大概；找具体物品请用 run_find_items。只读。",
                 schema(listProperties, Collections.singletonList("console"))));
         Map<String, Object> findProperties = new LinkedHashMap<>();
-        findProperties.put("console", property("string", "Console token (UUID) the search runs against.", 64));
+        findProperties.put("console", property("string", "检索所用的控制台令牌（UUID）。", 64));
         findProperties.put(
             "query",
             property(
                 "string",
-                "NEI search text (plain, wildcards, r/regex/, @mod, $ore, #tooltip) or a contract id like "
-                    + "item:minecraft:iron_ingot:0. Converted to ids locally, then counted on the server.",
+                "NEI 搜索词（普通、通配符、r/正则/、@模组、$矿词、#tooltip）或契约 id（如 item:minecraft:iron_ingot:0）。先在本地转成 id，再到服务端统计。",
                 256));
-        findProperties.put("target", property("string", "all (default) | bindings | ae | a binding id.", 64));
-        findProperties.put("channel", property("string", "item | fluid | all. Default all.", 8));
-        findProperties.put("merge", property("boolean", "Merge same item across slots. Default true.", 0));
-        findProperties.put("nbt", property("boolean", "Split entries by NBT token. Default false.", 0));
-        findProperties.put("offset", boundedInteger("Entry offset.", 0, 1_000_000));
-        findProperties.put("limit", boundedInteger("Entries per page (default 20, max 50).", 0, 50));
-        findProperties.put("sourceLimit", boundedInteger("Sources listed per item (default 10, max 50).", 0, 50));
+        findProperties.put("target", property("string", "all（默认）| bindings | ae | 绑定 id。", 64));
+        findProperties.put("channel", property("string", "item | fluid | all，默认 all。", 8));
+        findProperties.put("merge", property("boolean", "是否合并跨槽的同种物品，默认 true。", 0));
+        findProperties.put("nbt", property("boolean", "是否按 NBT token 拆分条目，默认 false。", 0));
+        findProperties.put("offset", boundedInteger("条目偏移。", 0, 1_000_000));
+        findProperties.put("limit", boundedInteger("每页条数（默认 20，上限 50）。", 0, 50));
+        findProperties.put("sourceLimit", boundedInteger("每个物品最多列几个来源（默认 10，上限 50）。", 0, 50));
         result.add(
             new ToolDefinition(
                 RUN_FIND_ITEMS_TOOL,
-                "Find where an item is and how many there are, across all bound blocks and the ME network. The "
-                    + "query is matched locally (item names, @mod, $ore, r/regex/ or a contract id) and counted on the "
-                    + "server. Returns matched / found / returned plus per-item sources with counts. matched is the "
-                    + "total hits, only the first 200 ids are counted for stock; if matched is large, narrow the "
-                    + "query. This is the default tool for 'where is X'. Read-only.",
+                "查物品在哪、有多少，覆盖全部绑定方块与 ME 网络。查询词在本地匹配（物品名、@模组、$矿词、r/正则/ 或契约 id），数量由服务端统计。返回 matched / found / returned 与逐物品来源计数。matched 是总命中数，库存只统计前 200 个 id；matched 很大时请缩小查询。这是「X 在哪」的默认工具。只读。",
                 schema(findProperties, java.util.Arrays.asList("console", "query"))));
         Map<String, Object> moveProperties = new LinkedHashMap<>();
-        moveProperties.put("console", property("string", "Console token (UUID) the move runs against.", 64));
-        moveProperties.put(
-            "from",
-            property("string", "Source: a binding id from run_list_bindings, or ae for the ME network.", 64));
-        moveProperties.put(
-            "to",
-            property("string", "Destination: a binding id from run_list_bindings, or ae for the ME network.", 64));
-        moveProperties.put(
-            "item",
-            property("string", "Contract id of the thing to move: item:<registryName>:<meta> or fluid:<name>.", 256));
-        moveProperties.put(
-            "count",
-            boundedInteger(
-                "How many to move: items in pieces, fluids in mB. Required. This is a wish, not a promise.",
-                1,
-                Integer.MAX_VALUE));
+        moveProperties.put("console", property("string", "搬运所用的控制台令牌（UUID）。", 64));
+        moveProperties.put("from", property("string", "来源：run_list_bindings 给的绑定 id，或 ae 表示 ME 网络。", 64));
+        moveProperties.put("to", property("string", "目标：run_list_bindings 给的绑定 id，或 ae 表示 ME 网络。", 64));
+        moveProperties.put("item", property("string", "要搬的东西的契约 id：item:<注册名>:<meta> 或 fluid:<名字>。", 256));
+        moveProperties.put("count", boundedInteger("搬多少：物品按件，流体按 mB。必填。这是愿望，不是保证。", 1, Integer.MAX_VALUE));
         moveProperties.put(
             "nbt",
-            property(
-                "string",
-                "NBT token from run_list_items or run_find_items with nbt=true. Omit to move any NBT variant.",
-                32));
-        moveProperties.put("fromSlot", property("string", "Optional source position key, e.g. 3 or h1:3.", 32));
-        moveProperties.put("toSlot", property("string", "Optional destination position key, e.g. 5 or h1:3.", 32));
-        moveProperties.put(
-            "fromHatch",
-            property("string", "Fluid only: source hatch key h1, h2... as shown by run_probe. Omit to auto-pick.", 32));
-        moveProperties.put(
-            "toHatch",
-            property(
-                "string",
-                "Fluid only: destination hatch key h1, h2... as shown by run_probe. Omit to auto-pick.",
-                32));
-        moveProperties.put("steps", boundedInteger("Per-step rows to return (default 20, 0 = none, max 200).", 0, 200));
+            property("string", "run_list_items 或 run_find_items 在 nbt=true 时给的 NBT token。省略则搬任意 NBT 变体。", 32));
+        moveProperties.put("fromSlot", property("string", "可选的来源位置键，如 3 或 h1:3。", 32));
+        moveProperties.put("toSlot", property("string", "可选的目标位置键，如 5 或 h1:3。", 32));
+        moveProperties.put("fromHatch", property("string", "仅流体：来源仓键 h1、h2…，以 run_probe 为准。省略则自动挑。", 32));
+        moveProperties.put("toHatch", property("string", "仅流体：目标仓键 h1、h2…，以 run_probe 为准。省略则自动挑。", 32));
+        moveProperties.put("steps", boundedInteger("回执里最多列几条步骤（默认 20，0 = 不列，上限 200）。", 0, 200));
         result.add(
             new ToolDefinition(
                 RUN_MOVE_TOOL,
-                "Move one kind of item or fluid between a bound block and/or the ME network. Runs in a single tick "
-                    + "and may move part of the steps: on failure check moved/sourceLeft before retrying. Before "
-                    + "moving, check the destination with run_list_items and make sure it is empty. Find ids first "
-                    + "with run_find_items. Gets past faces, covers and input limits on purpose, so a successful move "
-                    + "does NOT mean the machine will use the item - check with run_probe if unsure.",
+                "在绑定方块和/或 ME 网络之间搬一种物品或流体。单 tick 执行，可能只搬一部分：失败时先看 moved/sourceLeft 再重试。搬之前用 run_list_items 看目标是否为空。先用 run_find_items 找 id。会有意绕过面、盖板与输入限制，所以搬成功不等于机器会用——不确定就用 run_probe 看。",
                 schema(moveProperties, java.util.Arrays.asList("console", "from", "to", "item", "count"))));
         Map<String, Object> cleanProperties = new LinkedHashMap<>();
-        cleanProperties.put(
-            "console",
-            property("string", "Console token. Get it from the console block or the binding wand.", 64));
-        cleanProperties.put(
-            "from",
-            property(
-                "string",
-                "Binding id of the source GT machine. Must be a single-block machine or a formed multiblock "
-                    + "controller; plain containers are rejected.",
-                64));
-        cleanProperties.put(
-            "to",
-            property(
-                "string",
-                "Optional destination: ae or a bound container id. Omit to use the ME network first, then bound "
-                    + "containers in binding order. A machine is never accepted as a destination.",
-                64));
-        cleanProperties.put("scope", property("string", "What to clear: items, fluids, or both (default both).", 16));
-        cleanProperties.put(
-            "kindsLimit",
-            boundedInteger("Maximum distinct content kinds accepted (kernel default 200).", 0, Integer.MAX_VALUE));
-        cleanProperties
-            .put("maxItem", boundedInteger("Per-kind item limit (kernel default 10000).", 0, Integer.MAX_VALUE));
-        cleanProperties.put(
-            "maxFluid",
-            boundedInteger("Per-kind fluid limit in mB (kernel default 10000).", 0, Integer.MAX_VALUE));
-        cleanProperties
-            .put("steps", boundedInteger("Per-step rows to return (default 20, 0 = none, max 200).", 0, 200));
+        cleanProperties.put("console", property("string", "控制台令牌。可从控制台方块或绑定杖取得。", 64));
+        cleanProperties.put("from", property("string", "来源 GT 机器的绑定 id。必须是单方块机器或已成形多方块控制器；普通容器会被拒绝。", 64));
+        cleanProperties.put("to", property("string", "可选目标：ae 或绑定容器 id。省略时先 ME 网络，再按绑定顺序找容器。机器永远不能作目标。", 64));
+        cleanProperties.put("scope", property("string", "清什么：items、fluids 或 both（默认 both）。", 16));
+        cleanProperties.put("kindsLimit", boundedInteger("最多允许多少种内容（内核默认 200）。", 0, Integer.MAX_VALUE));
+        cleanProperties.put("maxItem", boundedInteger("单种物品上限（内核默认 10000）。", 0, Integer.MAX_VALUE));
+        cleanProperties.put("maxFluid", boundedInteger("单种流体上限，单位 mB（内核默认 10000）。", 0, Integer.MAX_VALUE));
+        cleanProperties.put("steps", boundedInteger("回执里最多列几条步骤（默认 20，0 = 不列，上限 200）。", 0, 200));
         result.add(
             new ToolDefinition(
                 RUN_CLEAN_TOOL,
-                "Workspace cleanup before preparing a GT machine: clear its input/output slots and tanks to the "
-                    + "ME network or a bound container so the workspace is empty for the next job. This is NOT for "
-                    + "collecting products - use run_move for that. Refuses while the machine is running. Auto-refilling hatches such as the water reservoir are skipped and reported. Runs "
-                    + "across ticks: if it takes longer than two seconds the call returns running with a job id; poll "
-                    + "job_status. Stops at the first failure and does NOT roll back what already moved - read steps "
-                    + "before retrying. Cancelling returns only cancelled, so inspect the machine before retrying.",
+                "工作前清场：把一台 GT 机器输入/输出槽与罐里的东西清到 ME 网络或绑定容器，让工作区为下一步腾空。机器运行中会拒绝。蓄水仓这类自动补充的舱室会跳过并报告。跨 tick 执行：超过两秒会返回 running + 工单号，用 job_status 轮询。遇到第一个失败就停，且不回滚已经搬走的部分——重试前先读 steps。取消只返回 cancelled，重试前先看现场。",
                 schema(cleanProperties, java.util.Arrays.asList("console", "from"))));
         return result;
     }

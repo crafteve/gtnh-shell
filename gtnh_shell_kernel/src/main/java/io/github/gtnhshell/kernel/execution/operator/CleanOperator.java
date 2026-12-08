@@ -41,7 +41,7 @@ import io.github.gtnhshell.kernel.transfer.UncleanableHatches;
  * 清场：工作前把一台 GT 机器的工作区清空，输入输出槽与罐里的东西搬到 ME 网络或仓库。
  *
  * <p>
- * 只用于工作前清理工作区，不用于收产物：收产物是搬运（{@code run_move}）的事，不要拿本操作器代劳。
+ * 只用于工作前清理工作区。
  *
  * <p>
  * 一次 step 只做一步搬运，做完返回 CONTINUE，由队列按 8ms 预算决定本 tick 还能不能再做。
