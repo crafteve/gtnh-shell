@@ -67,6 +67,9 @@ public final class ToolCatalog {
     /** 搬运工具名。 */
     public static final String RUN_MOVE_TOOL = "run_move";
 
+    /** 清场工具名。 */
+    public static final String RUN_CLEAN_TOOL = "run_clean";
+
     /** 检索等待上限，给 MCP 层 5 秒工具超时留余量。 */
     private static final long LOOKUP_TIMEOUT_MILLIS = 4000L;
 
@@ -280,6 +283,45 @@ public final class ToolCatalog {
                     + "with run_find_items. Gets past faces, covers and input limits on purpose, so a successful move "
                     + "does NOT mean the machine will use the item - check with run_probe if unsure.",
                 schema(moveProperties, java.util.Arrays.asList("console", "from", "to", "item", "count"))));
+        Map<String, Object> cleanProperties = new LinkedHashMap<>();
+        cleanProperties.put(
+            "console",
+            property("string", "Console token. Get it from the console block or the binding wand.", 64));
+        cleanProperties.put(
+            "from",
+            property(
+                "string",
+                "Binding id of the source GT machine. Must be a single-block machine or a formed multiblock "
+                    + "controller; plain containers are rejected.",
+                64));
+        cleanProperties.put(
+            "to",
+            property(
+                "string",
+                "Optional destination: ae or a bound container id. Omit to use the ME network first, then bound "
+                    + "containers in binding order. A machine is never accepted as a destination.",
+                64));
+        cleanProperties.put("scope", property("string", "What to clear: items, fluids, or both (default both).", 16));
+        cleanProperties.put(
+            "kindsLimit",
+            boundedInteger("Maximum distinct content kinds accepted (kernel default 200).", 0, Integer.MAX_VALUE));
+        cleanProperties
+            .put("maxItem", boundedInteger("Per-kind item limit (kernel default 10000).", 0, Integer.MAX_VALUE));
+        cleanProperties.put(
+            "maxFluid",
+            boundedInteger("Per-kind fluid limit in mB (kernel default 10000).", 0, Integer.MAX_VALUE));
+        cleanProperties
+            .put("steps", boundedInteger("Per-step rows to return (default 20, 0 = none, max 200).", 0, 200));
+        result.add(
+            new ToolDefinition(
+                RUN_CLEAN_TOOL,
+                "Clean up a GT machine before preparing it: move every item in its input/output slots and every "
+                    + "fluid in its tanks to the ME network or a bound container. Refuses while the machine is "
+                    + "running. Auto-refilling hatches such as the water reservoir are skipped and reported. Runs "
+                    + "across ticks: if it takes longer than two seconds the call returns running with a job id; poll "
+                    + "job_status. Stops at the first failure and does NOT roll back what already moved - read steps "
+                    + "before retrying. Cancelling returns only cancelled, so inspect the machine before retrying.",
+                schema(cleanProperties, java.util.Arrays.asList("console", "from"))));
         return result;
     }
 
@@ -332,6 +374,18 @@ public final class ToolCatalog {
                         stringArgument(arguments, "toSlot"),
                         stringArgument(arguments, "fromHatch"),
                         stringArgument(arguments, "toHatch"),
+                        integerArgument(arguments, "steps", 20, 0, 200)));
+            }
+            if (RUN_CLEAN_TOOL.equals(name)) {
+                return bridgeResult(
+                    KernelClient.clean(
+                        requireString(arguments, "console"),
+                        requireString(arguments, "from"),
+                        stringArgument(arguments, "to"),
+                        stringArgument(arguments, "scope"),
+                        integerArgument(arguments, "kindsLimit", 0, 0, Integer.MAX_VALUE),
+                        integerArgument(arguments, "maxItem", 0, 0, Integer.MAX_VALUE),
+                        integerArgument(arguments, "maxFluid", 0, 0, Integer.MAX_VALUE),
                         integerArgument(arguments, "steps", 20, 0, 200)));
             }
             if (RUN_FIND_ITEMS_TOOL.equals(name)) {

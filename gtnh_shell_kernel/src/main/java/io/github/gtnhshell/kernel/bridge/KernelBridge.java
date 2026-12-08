@@ -183,6 +183,49 @@ public final class KernelBridge {
     }
 
     /**
+     * 清场：把一台 GT 机器的输入输出槽与罐搬到网络或仓库。
+     *
+     * <p>
+     * 跨 tick 时先回「已受理」，由调用方用 {@code job_status} 收尾；取消后只回 cancelled，
+     * 不带已搬步骤，调用方应查现状后再决定是否重试。
+     *
+     * @param console    控制台令牌
+     * @param from       来源绑定 id，必须是 GT 单方块或已成形的多方块控制器
+     * @param to         目标绑定 id 或 ae；空串表示按缺省规则选
+     * @param scope      items / fluids / both；空串表示 both
+     * @param kindsLimit 种类上限，小于等于 0 用内核缺省
+     * @param maxItem    单种物品上限，小于等于 0 用内核缺省
+     * @param maxFluid   单种流体上限，小于等于 0 用内核缺省
+     * @param steps      回执清单条数，负数为内核缺省
+     * @return 结果 JSON
+     */
+    public static String clean(String console, String from, String to, String scope, int kindsLimit, long maxItem,
+        long maxFluid, int steps) {
+        JsonObject args = new JsonObject();
+        args.addProperty("console", console);
+        args.addProperty("from", from);
+        if (to != null && !to.isEmpty()) {
+            args.addProperty("to", to);
+        }
+        if (scope != null && !scope.isEmpty()) {
+            args.addProperty("scope", scope);
+        }
+        if (kindsLimit > 0) {
+            args.addProperty("kindsLimit", kindsLimit);
+        }
+        if (maxItem > 0L) {
+            args.addProperty("maxItem", maxItem);
+        }
+        if (maxFluid > 0L) {
+            args.addProperty("maxFluid", maxFluid);
+        }
+        if (steps >= 0) {
+            args.addProperty("steps", steps);
+        }
+        return send(OpCode.CLEAN, args);
+    }
+
+    /**
      * 查询一张工单。
      *
      * @param console 控制台令牌

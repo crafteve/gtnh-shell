@@ -54,6 +54,9 @@ public final class KernelClient {
     /** 搬运的方法名。 */
     private static final String METHOD_MOVE = "move";
 
+    /** 清场的方法名。 */
+    private static final String METHOD_CLEAN = "clean";
+
     private static final Logger LOG = LogManager.getLogger("gtnh_shell_mcp");
 
     /** 列绑定表的方法。 */
@@ -80,6 +83,9 @@ public final class KernelClient {
     /** 搬运的方法。 */
     private static Method cachedMove;
 
+    /** 清场的方法。 */
+    private static Method cachedClean;
+
     /** 解析失败原因，只算一次。 */
     private static ToolExecutionException cachedFailure;
 
@@ -97,6 +103,34 @@ public final class KernelClient {
      */
     public static String listBindings(String console) throws ToolExecutionException {
         return invoke(method(METHOD_LIST_BINDINGS), console);
+    }
+
+    /**
+     * 调内核清场。
+     *
+     * @param console    控制台令牌
+     * @param from       来源绑定 id
+     * @param to         目标绑定 id 或 ae，可为 null
+     * @param scope      items / fluids / both，可为 null
+     * @param kindsLimit 种类上限，非正数用内核缺省
+     * @param maxItem    单种物品上限，非正数用内核缺省
+     * @param maxFluid   单种流体上限，非正数用内核缺省
+     * @param steps      回执清单条数，负数用内核缺省
+     * @return 内核返回的 JSON 文本
+     * @throws ToolExecutionException 桥不可用或内核抛异常
+     */
+    public static String clean(String console, String from, String to, String scope, int kindsLimit, long maxItem,
+        long maxFluid, int steps) throws ToolExecutionException {
+        return invoke(
+            method(METHOD_CLEAN),
+            console,
+            from,
+            to == null ? "" : to,
+            scope == null ? "" : scope,
+            kindsLimit,
+            maxItem,
+            maxFluid,
+            steps);
     }
 
     /**
@@ -303,6 +337,8 @@ public final class KernelClient {
             resolvedMethod = cachedFindItems;
         } else if (METHOD_MOVE.equals(name)) {
             resolvedMethod = cachedMove;
+        } else if (METHOD_CLEAN.equals(name)) {
+            resolvedMethod = cachedClean;
         } else {
             resolvedMethod = null;
         }
@@ -357,6 +393,16 @@ public final class KernelClient {
                 String.class,
                 String.class,
                 String.class,
+                int.class);
+            cachedClean = type.getMethod(
+                METHOD_CLEAN,
+                String.class,
+                String.class,
+                String.class,
+                String.class,
+                int.class,
+                long.class,
+                long.class,
                 int.class);
             cachedFindItems = type.getMethod(
                 METHOD_FIND_ITEMS,
