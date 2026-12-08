@@ -3,7 +3,7 @@ package io.github.gtnhshell.kernel.probe;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
-import gregtech.api.util.GTUtility;
+import gregtech.common.items.ItemIntegratedCircuit;
 
 /**
  * 电路槽里物品的配置值：编程电路读 damage，旧式幽灵槽读 NBT。
@@ -30,7 +30,7 @@ public final class CircuitValue {
             return null;
         }
         try {
-            if (GTUtility.isAnyIntegratedCircuit(stack)) {
+            if (stack.getItem() instanceof ItemIntegratedCircuit) {
                 return stack.getItemDamage();
             }
             NBTTagCompound tag = stack.getTagCompound();
