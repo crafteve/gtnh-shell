@@ -21,6 +21,8 @@ import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
 import io.github.gtnhshell.kernel.probe.MachineState;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
+import io.github.gtnhshell.kernel.transfer.CircuitResult;
+import io.github.gtnhshell.kernel.transfer.CircuitStep;
 import io.github.gtnhshell.kernel.transfer.CleanJson;
 import io.github.gtnhshell.kernel.transfer.CleanLimits;
 import io.github.gtnhshell.kernel.transfer.CleanPlanner;
@@ -73,6 +75,9 @@ public final class CleanOperator extends BaseOperator {
 
     /** 是否已经清完。 */
     private boolean finished;
+
+    /** 虚拟电路板槽是否已经清空。 */
+    private boolean circuitCleared;
 
     /** 来源 id。 */
     private String fromId;
@@ -135,13 +140,34 @@ public final class CleanOperator extends BaseOperator {
                 return failWith(error);
             }
             initialized = true;
-            return finished ? done(payload()) : Outcome.CONTINUE;
+        }
+        if (!circuitCleared) {
+            CircuitResult cleared = CircuitStep.run(console, fromId, 0);
+            appendCircuit(cleared);
+            circuitCleared = true;
+            if (!cleared.ok() && !"not_configurable".equals(cleared.failureCode())) {
+                return failWith(cleared.failureCode());
+            }
+        }
+        if (finished) {
+            return done(payload());
         }
         String error = advance(console);
         if (error != null) {
             return failWith(error);
         }
         return finished ? done(payload()) : Outcome.CONTINUE;
+    }
+
+    /** 把一次清电路的结果并进步骤与跳过清单。 */
+    private void appendCircuit(CircuitResult result) {
+        for (CircuitResult.Row row : result.rows()) {
+            steps.add(
+                new CleanJson.StepRow("circuit", row.hatchId(), null, null, 0L, 0L, row.previous(), row.current()));
+        }
+        for (CircuitResult.SkipRow row : result.skipped()) {
+            skipped.add(new CleanJson.SkipRow(row.hatchId(), row.reason()));
+        }
     }
 
     /** 解析来源、读内容、预检、定目标；返回失败码或 null。 */
@@ -251,7 +277,9 @@ public final class CleanOperator extends BaseOperator {
                     fluid ? null : content.nbt(),
                     allocation.targetId(),
                     allocation.amount(),
-                    moved));
+                    moved,
+                    null,
+                    null));
         }
         if (!result.ok()) {
             return result.failureCode();

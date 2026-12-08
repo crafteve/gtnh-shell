@@ -1,6 +1,7 @@
 package io.github.gtnhshell.kernel.transfer;
 
 import java.util.List;
+import java.util.Objects;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -82,11 +83,21 @@ public final class CleanJson {
         root.addProperty("stepsTruncated", limit > 0 && steps.size() > limit);
     }
 
-    /** 一条步骤。 */
+    /** 一条步骤：电路行给改前改后，物品/流体行给目标与数量。 */
     private static JsonObject stepJson(StepRow step) {
         JsonObject json = new JsonObject();
         json.addProperty("kind", step.kind());
         json.addProperty("id", step.id());
+        if ("circuit".equals(step.kind())) {
+            if (step.previous() != null) {
+                json.addProperty("previous", step.previous());
+            }
+            if (step.current() != null) {
+                json.addProperty("current", step.current());
+            }
+            json.addProperty("changed", !Objects.equals(step.previous(), step.current()));
+            return json;
+        }
         if (step.nbt() != null && !step.nbt()
             .isEmpty()) {
             json.addProperty("nbt", step.nbt());
@@ -121,14 +132,21 @@ public final class CleanJson {
     /**
      * 一条已执行的步骤。
      *
-     * @param kind      内容类型：item 或 fluid
-     * @param id        契约 id
+     * <p>
+     * {@code kind} 为 item/fluid 时用 target/requested/moved；为 circuit 时用 previous/current，
+     * 其余字段没有意义，调用方传 null 与 0。
+     *
+     * @param kind      内容类型：item / fluid / circuit
+     * @param id        契约 id 或仓 id
      * @param nbt       NBT token，可为 null
-     * @param target    目标 id
+     * @param target    目标 id，可为 null
      * @param requested 请求量
      * @param moved     实际搬运量
+     * @param previous  改前电路号，可为 null
+     * @param current   改后电路号，可为 null
      */
-    public record StepRow(String kind, String id, String nbt, String target, long requested, long moved) {}
+    public record StepRow(String kind, String id, String nbt, String target, long requested, long moved,
+        Integer previous, Integer current) {}
 
     /**
      * 一个被跳过的仓。
