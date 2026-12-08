@@ -17,20 +17,9 @@ import net.minecraftforge.fluids.IFluidHandler;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
-import gregtech.api.metatileentity.implementations.MTEBasicMachine;
-import gregtech.api.metatileentity.implementations.MTEHatchInput;
-import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
-import gregtech.api.metatileentity.implementations.MTEHatchInputBusCompressed;
-import gregtech.api.metatileentity.implementations.MTEHatchOutput;
-import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
-import gregtech.api.metatileentity.implementations.MTEHatchOutputBusCompressed;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
-import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
-import gregtech.common.tileentities.machines.MTEHatchInputBusME;
-import gregtech.common.tileentities.machines.MTEHatchInputME;
 import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
-import io.github.gtnhshell.kernel.identity.HatchIds;
 import io.github.gtnhshell.kernel.probe.Reflect;
 import io.github.gtnhshell.kernel.probe.Stacks;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
@@ -137,7 +126,7 @@ public final class BlockEndpoint implements IEndpoint {
             if (!sameItem(current, stack)) {
                 return 0;
             }
-            int room = Math.min(limitOf(inventory), stack.getMaxStackSize()) - current.stackSize;
+            int room = Math.min(MachineSlots.limitOf(inventory), stack.getMaxStackSize()) - current.stackSize;
             if (room <= 0) {
                 return 0;
             }
@@ -219,62 +208,56 @@ public final class BlockEndpoint implements IEndpoint {
     private EndpointView itemView(MoveRequest request, boolean asTarget) {
         List<EndpointView.Position> positions = new ArrayList<>();
         IMetaTileEntity machine = metaOf(tile);
-        if (machine instanceof MTEMultiBlockBase multi) {
-            if (!Boolean.TRUE.equals(Reflect.boolField(multi, "mMachine"))) {
-                return EndpointView.missing(binding.id(), binding.name(), "not_formed");
+        if (machine instanceof MTEMultiBlockBase multi && !Boolean.TRUE.equals(Reflect.boolField(multi, "mMachine"))) {
+            return EndpointView.missing(binding.id(), binding.name(), "not_formed");
+        }
+        for (MachineSlots.ItemSlot slot : MachineSlots.items(tile)) {
+            if (asTarget && !slot.input()) {
+                continue;
             }
-            for (Hatched hatch : hatches(multi)) {
-                boolean usable = asTarget ? hatch.inputBus() : hatch.inputBus() || hatch.outputBus();
-                if (!usable) {
-                    continue;
-                }
-                IInventory inventory = inventoryOf(hatch.hatch());
-                if (inventory == null) {
-                    continue;
-                }
-                int circuit = hatch.hatch() instanceof MTEHatchInputBus bus ? bus.getCircuitSlot() : -1;
-                addRange(positions, inventory, hatch.id() + ":", 0, inventory.getSizeInventory(), circuit, request);
+            if (!asTarget && !slot.input() && !slot.output()) {
+                continue;
             }
-        } else if (machine instanceof MTEBasicMachine single && tile instanceof IInventory inventory) {
-            int circuit = single.getCircuitSlot();
-            addRange(positions, inventory, "", single.getInputSlot(), single.mInputSlotCount, circuit, request);
-            if (!asTarget) {
-                addRange(
-                    positions,
-                    inventory,
-                    "",
-                    single.getOutputSlot(),
-                    single.mOutputItems.length,
-                    circuit,
-                    request);
-            }
-        } else if (tile instanceof IInventory inventory) {
-            addRange(positions, inventory, "", 0, inventory.getSizeInventory(), -1, request);
+            positions.add(itemPosition(slot, request));
         }
         return new EndpointView(binding.id(), binding.name(), true, null, positions);
+    }
+
+    /** 一个槽位置按请求换算成可见量与容量。 */
+    private static EndpointView.Position itemPosition(MachineSlots.ItemSlot slot, MoveRequest request) {
+        Content content = slot.content();
+        boolean match = matches(content, request);
+        long existing = match ? content.count() : 0L;
+        long capacity;
+        if (content == null) {
+            capacity = Math.min(slot.limit(), request.maxStack());
+        } else if (match) {
+            capacity = Math.max(0, Math.min(slot.limit(), request.maxStack()) - content.count());
+        } else {
+            capacity = 0L;
+        }
+        return EndpointView.item(slot.key(), existing, capacity, slot.limit(), content);
     }
 
     /** 流体视图：按仓给位置，单方块整端一个位置。 */
     private EndpointView fluidView(MoveRequest request, boolean asTarget) {
         List<EndpointView.Position> positions = new ArrayList<>();
         IMetaTileEntity machine = metaOf(tile);
-        if (machine instanceof MTEMultiBlockBase multi) {
-            if (!Boolean.TRUE.equals(Reflect.boolField(multi, "mMachine"))) {
-                return EndpointView.missing(binding.id(), binding.name(), "not_formed");
+        if (machine instanceof MTEMultiBlockBase multi && !Boolean.TRUE.equals(Reflect.boolField(multi, "mMachine"))) {
+            return EndpointView.missing(binding.id(), binding.name(), "not_formed");
+        }
+        for (MachineSlots.FluidSlot slot : MachineSlots.fluids(tile)) {
+            if (asTarget && !slot.input()) {
+                continue;
             }
-            for (Hatched hatch : hatches(multi)) {
-                boolean usable = asTarget ? hatch.inputHatch() : hatch.inputHatch() || hatch.outputHatch();
-                if (!usable) {
-                    continue;
-                }
-                IFluidHandler handler = handlerOf(hatch.hatch());
-                if (handler == null) {
-                    continue;
-                }
-                addFluidPosition(positions, hatch.id(), handler, request, asTarget);
+            if (!asTarget && !slot.input() && !slot.output()) {
+                continue;
             }
-        } else if (tile instanceof IFluidHandler handler) {
-            addFluidPosition(positions, "fluid", handler, request, asTarget);
+            IFluidHandler handler = handlerOf(slot.key());
+            if (handler == null) {
+                continue;
+            }
+            addFluidPosition(positions, slot.key(), handler, request, asTarget);
         }
         return new EndpointView(binding.id(), binding.name(), true, null, positions);
     }
@@ -316,30 +299,6 @@ public final class BlockEndpoint implements IEndpoint {
         positions.add(EndpointView.fluid(key, existing, asTarget ? capacity : 0L, hint));
     }
 
-    /** 摊一段槽位。 */
-    private void addRange(List<EndpointView.Position> positions, IInventory inventory, String prefix, int start,
-        int count, int circuitSlot, MoveRequest request) {
-        int limit = limitOf(inventory);
-        for (int index = start; index < start + count; index++) {
-            if (index < 0 || index >= inventory.getSizeInventory() || index == circuitSlot) {
-                continue;
-            }
-            ItemStack stack = stackAt(inventory, index);
-            Content content = Stacks.item(stack);
-            boolean match = matches(content, request);
-            long existing = match ? content.count() : 0L;
-            long capacity;
-            if (stack == null) {
-                capacity = Math.min(limit, request.maxStack());
-            } else if (match) {
-                capacity = Math.max(0, Math.min(limit, request.maxStack()) - stack.stackSize);
-            } else {
-                capacity = 0L;
-            }
-            positions.add(EndpointView.item(prefix + index, existing, capacity, limit, content));
-        }
-    }
-
     /** 内容与请求是否同一种东西。 */
     private static boolean matches(Content content, MoveRequest request) {
         if (content == null || content.itemId() == null) {
@@ -360,24 +319,6 @@ public final class BlockEndpoint implements IEndpoint {
     private static boolean sameItem(ItemStack left, ItemStack right) {
         return left.getItem() == right.getItem() && left.getItemDamage() == right.getItemDamage()
             && ItemStack.areItemStackTagsEqual(left, right);
-    }
-
-    /** 取槽位上限。 */
-    private static int limitOf(IInventory inventory) {
-        try {
-            return Math.min(64, inventory.getInventoryStackLimit());
-        } catch (RuntimeException e) {
-            return 64;
-        }
-    }
-
-    /** 安全取槽。 */
-    private static ItemStack stackAt(IInventory inventory, int slot) {
-        try {
-            return inventory.getStackInSlot(slot);
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 
     /** 取元实体。 */
@@ -414,7 +355,7 @@ public final class BlockEndpoint implements IEndpoint {
         if (!(machine instanceof MTEMultiBlockBase multi)) {
             return null;
         }
-        Hatched hatched = byId(hatches(multi), key);
+        MachineSlots.HatchRef hatched = byId(MachineSlots.hatches(multi), key);
         return hatched == null ? null : handlerOf(hatched.hatch());
     }
 
@@ -474,7 +415,7 @@ public final class BlockEndpoint implements IEndpoint {
             if (!(machine instanceof MTEMultiBlockBase multi)) {
                 return null;
             }
-            Hatched hatched = byId(hatches(multi), id);
+            MachineSlots.HatchRef hatched = byId(MachineSlots.hatches(multi), id);
             if (hatched == null) {
                 return null;
             }
@@ -500,8 +441,8 @@ public final class BlockEndpoint implements IEndpoint {
      * @param id      仓 id，形如 h-8f3a
      * @return 仓；没有时为 null
      */
-    private static Hatched byId(List<Hatched> hatches, String id) {
-        for (Hatched hatch : hatches) {
+    private static MachineSlots.HatchRef byId(List<MachineSlots.HatchRef> hatches, String id) {
+        for (MachineSlots.HatchRef hatch : hatches) {
             if (hatch.id()
                 .equals(id)) {
                 return hatch;
@@ -526,65 +467,6 @@ public final class BlockEndpoint implements IEndpoint {
         return FluidRegistry.getFluid(name);
     }
 
-    /**
-     * 摊平一个多方块的全部仓，顺序与探针一致，只多一步跳过特殊仓。
-     *
-     * @param multi 控制器
-     * @return 仓列表
-     */
-    private static List<Hatched> hatches(MTEMultiBlockBase multi) {
-        List<Hatched> hatches = new ArrayList<>();
-        for (io.github.gtnhshell.kernel.probe.HatchOrder.Group group : io.github.gtnhshell.kernel.probe.HatchOrder
-            .groups(multi)) {
-            addAll(hatches, group.hatches(), group.input(), group.output());
-        }
-        return hatches;
-    }
-
-    /** 批量加仓；输入/输出分类由列表本身决定。 */
-    private static void addAll(List<Hatched> out, List<? extends MetaTileEntity> list, boolean input, boolean output) {
-        if (list == null) {
-            return;
-        }
-        for (MetaTileEntity hatch : list) {
-            if (hatch == null || isSpecial(hatch)) {
-                continue;
-            }
-            boolean inputBus = input && hatch instanceof MTEHatchInputBus;
-            boolean outputBus = output && hatch instanceof MTEHatchOutputBus;
-            boolean inputHatch = input && hatch instanceof MTEHatchInput;
-            boolean outputHatch = output && hatch instanceof MTEHatchOutput;
-            out.add(new Hatched(idOf(hatch), hatch, inputBus, outputBus, inputHatch, outputHatch));
-        }
-    }
-
-    /** 仓的稳定 id，与探针同源：都由坐标派生。 */
-    private static String idOf(MetaTileEntity hatch) {
-        Object hatchTile = hatch.getBaseMetaTileEntity();
-        if (hatchTile instanceof TileEntity tileEntity) {
-            return HatchIds.of(tileEntity.xCoord, tileEntity.yCoord, tileEntity.zCoord);
-        }
-        return "unknown";
-    }
-
-    /**
-     * 特殊仓：库存是虚拟视图，不能按普通仓读写。
-     *
-     * <p>
-     * 只排除 ME 仓与压缩总线。四重输入仓（{@code MTEHatchMultiInput}）虽然挂四个罐，但它是正经的
-     * {@code MTEHatchInput}，按仓读写完全成立，不能排除。
-     */
-    private static boolean isSpecial(MetaTileEntity hatch) {
-        return hatch instanceof MTEHatchInputBusME || hatch instanceof MTEHatchInputME
-            || hatch instanceof MTEHatchCraftingInputME
-            || hatch instanceof MTEHatchInputBusCompressed
-            || hatch instanceof MTEHatchOutputBusCompressed;
-    }
-
     /** 一个槽的引用。 */
     private record SlotRef(IInventory inventory, int slot) {}
-
-    /** 一个仓，带稳定 id 与角色。 */
-    private record Hatched(String id, MetaTileEntity hatch, boolean inputBus, boolean outputBus, boolean inputHatch,
-        boolean outputHatch) {}
 }

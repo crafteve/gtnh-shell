@@ -150,7 +150,7 @@ public final class MultiBlockReader {
                 maintenance.addAll(HatchReader.missingTools(hatch));
             }
         }
-        String phase = SingleMachineReader.phaseOf(check, now == null ? 0 : now, total == null ? 0 : total);
+        String phase = MachinePhase.of(check, now == null ? 0 : now, total == null ? 0 : total);
         return new State(
             phase,
             now == null ? 0 : now,

@@ -204,24 +204,8 @@ public final class SingleMachineReader {
             addFluids(recipe.mFluidOutputs, out);
             parallel = 1;
         }
-        String phase = phaseOf(check, now, total);
+        String phase = MachinePhase.of(check, now, total);
         return new State(phase, now, total, in, out, parallel, check, shutdown, null, null, List.of());
-    }
-
-    /** 主状态判定：有进度就是跑，缺电/输出满算卡住，其余算闲着。 */
-    static String phaseOf(String check, int now, int total) {
-        if ("success".equals(check)) {
-            return "running";
-        }
-        if (now > 0 && total > 0) {
-            return "running";
-        }
-        if (check != null) {
-            if (check.endsWith("_output_full") || check.startsWith("insufficient_")) {
-                return "blocked";
-            }
-        }
-        return "idle";
     }
 
     /** 配方检查结果：普通实现只给 simple_result，真正的原因在它的翻译键尾巴里。 */

@@ -7,15 +7,10 @@ import com.google.gson.JsonObject;
 
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
 import io.github.gtnhshell.kernel.console.TileConsole;
-import io.github.gtnhshell.kernel.transfer.EndpointView;
-import io.github.gtnhshell.kernel.transfer.Endpoints;
-import io.github.gtnhshell.kernel.transfer.IEndpoint;
-import io.github.gtnhshell.kernel.transfer.MoveExecutor;
 import io.github.gtnhshell.kernel.transfer.MoveJson;
-import io.github.gtnhshell.kernel.transfer.MovePlan;
-import io.github.gtnhshell.kernel.transfer.MovePlanner;
 import io.github.gtnhshell.kernel.transfer.MoveRequest;
-import io.github.gtnhshell.kernel.transfer.MoveResult;
+import io.github.gtnhshell.kernel.transfer.MoveStep;
+import io.github.gtnhshell.kernel.transfer.MoveStepResult;
 
 /**
  * 搬东西：把一种物品或流体从来源搬到目标，一次调用一个 tick 内做完。
@@ -110,11 +105,6 @@ public final class MoveOperator extends BaseOperator {
             }
             maxStack = Math.max(1, sample.getMaxStackSize());
         }
-        IEndpoint from = Endpoints.of(fromId, console);
-        IEndpoint to = Endpoints.of(toId, console);
-        if (from == null || to == null) {
-            return fail("bad_target", count, 0L, 0L);
-        }
 
         MoveRequest request = new MoveRequest(
             itemId,
@@ -127,32 +117,17 @@ public final class MoveOperator extends BaseOperator {
             toKey,
             stepsLimit(values),
             maxStack);
-        EndpointView fromView = from.view(request, false);
-        EndpointView toView = to.view(request, true);
-        if (!Args.isEmpty(fromKey) && !hasPosition(fromView, fromKey)) {
-            return fail("bad_slot", count, 0L, 0L);
+        MoveStepResult step = MoveStep.run(console, request);
+        if (!step.ok()) {
+            return fail(step.failureCode(), count, step.available(), step.capacity(), step.moved(), step.sourceLeft());
         }
-        if (!Args.isEmpty(toKey) && !hasPosition(toView, toKey)) {
-            return fail("bad_slot", count, 0L, 0L);
-        }
-        fromView = MovePlanner.restrict(fromView, request.fromKey());
-        toView = MovePlanner.restrict(toView, request.toKey());
-
-        MovePlan plan = MovePlanner.plan(fromView, toView, request);
-        if (!plan.ok()) {
-            return fail(plan.failureCode(), count, plan.available(), plan.capacity());
-        }
-        MoveResult result = MoveExecutor.run(plan, request, from, to);
-        if (result.failureCode() != null) {
-            return fail(
-                result.failureCode(),
-                count,
-                plan.available(),
-                plan.capacity(),
-                result.moved(),
-                result.sourceLeft());
-        }
-        payload = MoveJson.success(request, result, fromView, toView, itemName(fromView, request))
+        payload = MoveJson
+            .success(
+                request,
+                step.executed(),
+                step.fromView(),
+                step.toView(),
+                MoveStep.itemName(step.fromView(), request))
             .toString();
         return Outcome.DONE;
     }
@@ -168,35 +143,6 @@ public final class MoveOperator extends BaseOperator {
         payload = MoveJson.failure(code, requested, available, capacity, moved, sourceLeft)
             .toString();
         return Outcome.FAILED;
-    }
-
-    /** 视图里有没有这个位置键。 */
-    private static boolean hasPosition(EndpointView view, String key) {
-        for (EndpointView.Position position : view.positions()) {
-            if (position.key()
-                .equals(key)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** 取物品显示名；找不到时返回 null。 */
-    private static String itemName(EndpointView view, MoveRequest request) {
-        for (EndpointView.Position position : view.positions()) {
-            if (position.content() == null) {
-                continue;
-            }
-            String name = position.content()
-                .itemId() != null ? position.content()
-                    .itemName()
-                    : position.content()
-                        .fluidName();
-            if (name != null && !name.isEmpty()) {
-                return name;
-            }
-        }
-        return null;
     }
 
     /** 由契约 id 造一个示范栈，只为了拿最大叠数。 */
