@@ -1,8 +1,5 @@
 package io.github.gtnhshell.kernel.execution.operator;
 
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-
 import com.google.gson.JsonObject;
 
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
@@ -99,11 +96,11 @@ public final class MoveOperator extends BaseOperator {
         }
         int maxStack = 64;
         if (!fluid) {
-            ItemStack sample = stackOf(itemId);
-            if (sample == null) {
+            Integer resolved = MoveStep.maxStackOf(itemId);
+            if (resolved == null) {
                 return fail("bad_item", count, 0L, 0L);
             }
-            maxStack = Math.max(1, sample.getMaxStackSize());
+            maxStack = resolved;
         }
 
         MoveRequest request = new MoveRequest(
@@ -143,30 +140,6 @@ public final class MoveOperator extends BaseOperator {
         payload = MoveJson.failure(code, requested, available, capacity, moved, sourceLeft)
             .toString();
         return Outcome.FAILED;
-    }
-
-    /** 由契约 id 造一个示范栈，只为了拿最大叠数。 */
-    private static ItemStack stackOf(String itemId) {
-        if (itemId == null || !itemId.startsWith("item:")) {
-            return null;
-        }
-        String rest = itemId.substring("item:".length());
-        int colon = rest.lastIndexOf(':');
-        if (colon <= 0) {
-            return null;
-        }
-        String registry = rest.substring(0, colon);
-        int meta;
-        try {
-            meta = Integer.parseInt(rest.substring(colon + 1));
-        } catch (RuntimeException e) {
-            return null;
-        }
-        Object item = Item.itemRegistry.getObject(registry);
-        if (!(item instanceof Item)) {
-            return null;
-        }
-        return new ItemStack((Item) item, 1, meta);
     }
 
     /** 清单条数，缺省 20，上限 200。 */

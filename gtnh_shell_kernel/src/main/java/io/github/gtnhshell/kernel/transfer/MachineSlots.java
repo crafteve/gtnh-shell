@@ -74,8 +74,9 @@ public final class MachineSlots {
      * @param input       是否可当输入读
      * @param output      是否可当输出读
      * @param uncleanable 是否属于会自动补充的仓
+     * @param contents    位置里的流体内容，空罐不出现
      */
-    public record FluidSlot(String key, boolean input, boolean output, boolean uncleanable) {}
+    public record FluidSlot(String key, boolean input, boolean output, boolean uncleanable, List<Content> contents) {}
 
     /**
      * 摊平一个多方块的全部仓。
@@ -157,14 +158,41 @@ public final class MachineSlots {
                 if (!ref.inputHatch() && !ref.outputHatch()) {
                     continue;
                 }
-                slots.add(new FluidSlot(ref.id(), ref.inputHatch(), ref.outputHatch(), ref.uncleanable()));
+                slots.add(
+                    new FluidSlot(
+                        ref.id(),
+                        ref.inputHatch(),
+                        ref.outputHatch(),
+                        ref.uncleanable(),
+                        tankContents(ref.hatch())));
             }
             return slots;
         }
         if (tile instanceof net.minecraftforge.fluids.IFluidHandler) {
-            slots.add(new FluidSlot("fluid", true, true, false));
+            slots.add(new FluidSlot("fluid", true, true, false, tankContents(tile)));
         }
         return slots;
+    }
+
+    /** 一个仓或整端的罐内容。 */
+    private static List<Content> tankContents(MetaTileEntity hatch) {
+        Object hatchTile = hatch.getBaseMetaTileEntity();
+        return hatchTile instanceof TileEntity tile ? tankContents(tile) : List.of();
+    }
+
+    /** 一个方块实体的罐内容。 */
+    private static List<Content> tankContents(TileEntity tile) {
+        List<Content> contents = new ArrayList<>();
+        for (net.minecraftforge.fluids.FluidTankInfo tank : io.github.gtnhshell.kernel.probe.SlotReader.tanksOf(tile)) {
+            if (tank.fluid == null) {
+                continue;
+            }
+            Content content = Stacks.fluid(tank.fluid);
+            if (content != null) {
+                contents.add(content);
+            }
+        }
+        return contents;
     }
 
     /** 批量加仓；输入输出分类由列表本身决定。 */

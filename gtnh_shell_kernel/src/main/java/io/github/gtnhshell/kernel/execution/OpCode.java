@@ -32,5 +32,8 @@ public final class OpCode {
     /** 搬东西：把一种物品或流体从来源搬到目标。 */
     public static final int MOVE = 8;
 
+    /** 清场：把一台机器的输入输出槽与罐搬到网络或仓库。 */
+    public static final int CLEAN = 9;
+
     private OpCode() {}
 }

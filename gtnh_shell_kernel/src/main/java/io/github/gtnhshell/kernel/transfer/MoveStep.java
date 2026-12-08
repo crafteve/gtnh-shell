@@ -1,5 +1,8 @@
 package io.github.gtnhshell.kernel.transfer;
 
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+
 import io.github.gtnhshell.kernel.console.TileConsole;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
 
@@ -67,6 +70,35 @@ public final class MoveStep {
             }
         }
         return null;
+    }
+
+    /**
+     * 取物品自身的最大叠数。
+     *
+     * @param itemId 契约 id
+     * @return 最大叠数；不是物品或查不到时为 null
+     */
+    public static Integer maxStackOf(String itemId) {
+        if (itemId == null || !itemId.startsWith("item:")) {
+            return null;
+        }
+        String rest = itemId.substring("item:".length());
+        int colon = rest.lastIndexOf(':');
+        if (colon <= 0) {
+            return null;
+        }
+        String registry = rest.substring(0, colon);
+        int meta;
+        try {
+            meta = Integer.parseInt(rest.substring(colon + 1));
+        } catch (RuntimeException e) {
+            return null;
+        }
+        Object item = Item.itemRegistry.getObject(registry);
+        if (!(item instanceof Item)) {
+            return null;
+        }
+        return Math.max(1, new ItemStack((Item) item, 1, meta).getMaxStackSize());
     }
 
     /** 视图里有没有这个位置键。 */

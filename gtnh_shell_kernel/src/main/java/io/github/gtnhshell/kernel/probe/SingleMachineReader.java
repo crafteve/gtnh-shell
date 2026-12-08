@@ -208,8 +208,13 @@ public final class SingleMachineReader {
         return new State(phase, now, total, in, out, parallel, check, shutdown, null, null, List.of());
     }
 
-    /** 配方检查结果：普通实现只给 simple_result，真正的原因在它的翻译键尾巴里。 */
-    static String checkOf(Object machine) {
+    /**
+     * 配方检查结果：普通实现只给 simple_result，真正的原因在它的翻译键尾巴里。
+     *
+     * @param machine 机器
+     * @return 检查结果 id；读不到时为 null
+     */
+    public static String checkOf(Object machine) {
         Object result = Reflect.field(machine, "checkRecipeResult");
         Object id = Reflect.call(result, "getID");
         if ("simple_result".equals(id)) {
