@@ -114,7 +114,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-25.0.4.1"
 ## Git
 
 - Conventional Commits + 模组 scope（`feat(kernel): ...`、`fix(mcp): ...`），中文描述可以。
-- 绿了才提交；不许擅自 push，只听明确指令推。
+- 绿了才提交；默认只 commit 不 push，没有用户当轮明确说推就不推。
 - 不提交 `run/`、`build/`、`.gradle/`、`.idea/`、`.tmp/`。
 - 分支：远端与主分支未定，定了补这一句；两家同仓同分支走，不各建分支。
 - scope 用模组名：`feat(kernel)`、`fix(mcp)`、`docs(spec)`。
