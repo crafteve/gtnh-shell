@@ -10,8 +10,13 @@ import io.github.gtnhshell.kernel.probe.MachinePhase;
  * 这样「同一 tick 调两次不会把空闲计数烧完」「输出没搬空就不判机器」这类规则可以直接单测。
  *
  * <p>
- * 判定顺序是本类的核心不变量：先看输出，输出没空就去搬（不判机器、不判超时）；输出空了才结算轮次、
- * 判超时与轮次上限、判 expect 零命中、读机器状态、累计空闲。顺序反了会把「输出满导致停」误判成故障。
+ * 判定顺序是本类的核心不变量：超时每步最先判——机器一直有产出时也必须到点收手，否则安全阀失效；
+ * 然后看输出，输出没空就去搬（不累计空闲）；输出空了才结算轮次、判轮次上限、判 expect 零命中、
+ * 读机器状态、累计空闲。顺序反了会把「输出满导致停」误判成故障，或者让超时永远不触发。
+ *
+ * <p>
+ * 轮次只在「输出由非空变成空」时结算，所以机器产出极快、两次观察之间看不到空的那一刻时，
+ * 轮次可能不增长，{@code maxRounds} 也就迟迟不触发。这是口径本身的性质，不当作故障处理。
  */
 public final class CollectPlanner {
 
@@ -85,8 +90,12 @@ public final class CollectPlanner {
      * @return 判定结果
      */
     public static Decision decide(View view, CollectLimits limits) {
+        if (view.nowMillis() - view.startedMillis() >= limits.timeoutMillis()) {
+            // 到点立刻收手：这一批还没搬空，不算一轮，也不再搬当前输出。
+            return end(Action.END_DONE, CollectReason.TIMEOUT, view.rounds(), view.hadOutput(), view);
+        }
         if (!view.outputEmpty()) {
-            // 有东西就搬：不判机器、不判超时，空闲计数归零（输出还在说明机器没停）。
+            // 有东西就搬：不判机器、不累计空闲（输出还在说明机器没停）。
             return new Decision(Action.COLLECT, view.rounds(), true, 0, view.nowTick(), 0L, null);
         }
         int rounds = view.rounds();
@@ -94,9 +103,6 @@ public final class CollectPlanner {
         if (hadOutput) {
             rounds++;
             hadOutput = false;
-        }
-        if (view.nowMillis() - view.startedMillis() >= limits.timeoutMillis()) {
-            return end(Action.END_DONE, CollectReason.TIMEOUT, rounds, hadOutput, view);
         }
         if (limits.maxRounds() > 0 && rounds >= limits.maxRounds()) {
             return end(Action.END_DONE, CollectReason.MAX_ROUNDS, rounds, hadOutput, view);

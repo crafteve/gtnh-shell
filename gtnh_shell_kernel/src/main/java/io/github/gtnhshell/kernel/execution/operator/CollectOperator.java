@@ -243,7 +243,7 @@ public final class CollectOperator extends BaseOperator {
             values.integer("maxRounds", 0),
             values.integer("timeoutSeconds", 0),
             values.integer("idleTicks", 0),
-            values.integer("steps", -1));
+            values.integer("stepsLimit", -1));
         List<String> expect = values.strings("expect");
         if (expect == null || !CollectTally.compatible(expect, itemsEnabled, fluidsEnabled)) {
             return "bad_argument";

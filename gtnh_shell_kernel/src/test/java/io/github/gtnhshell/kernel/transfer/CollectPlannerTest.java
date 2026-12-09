@@ -29,11 +29,18 @@ class CollectPlannerTest {
     }
 
     @Test
-    void doesNotJudgeTimeoutWhileOutputHasContent() {
+    void timeoutEndsEvenWhileOutputHasContent() {
         Scene scene = new Scene();
         scene.outputEmpty = false;
+        scene.rounds = 4;
+        scene.hadOutput = true;
         scene.nowMillis = STARTED + 3_600_000L;
-        assertEquals(CollectPlanner.Action.COLLECT, decide(scene).action());
+        CollectPlanner.Decision decision = decide(scene);
+        assertEquals(CollectPlanner.Action.END_DONE, decision.action());
+        assertEquals(CollectReason.TIMEOUT, decision.reason());
+        // 这一批没搬空，不算一轮。
+        assertEquals(4, decision.rounds());
+        assertTrue(decision.hadOutput());
     }
 
     @Test
