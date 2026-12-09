@@ -62,7 +62,17 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-25.0.4.1"
 
 本地起服一律走 `tool/` 脚本，不要手拼 `runClient17` 长命令（`-I`、`-x`、`--no-configuration-cache`、`-PtestWorld` 缺一个就起不来）。`tool/local-jdk17.init.gradle` 只在命令行用 `-I` 显式引用。
 
-测 MCP 新工具时，游戏重启后 dsh 的工具表不会自己刷新（无状态 HTTP 不感知服务器重启）。改 profile 的 `cordis.patch.yml` 里 `mcp-gtnhshell` 条目任一字段、再改回原值，触发 reconcile 后 mcp-client 会重连并重新 `tools/list`，新工具立刻可用，不必重启 dsh 宿主。
+游戏内 MCP 联调走 dsh 插件 **dsh-mcp-gtnhshell**（包在 `D:/DSH/dsh-mcp-gtnhshell`，设置页「GTNH Shell」）。
+它自己持有连接，不再往 profile 里写死 `dsh-mcp-client` 行，所以**刷新工具表不用重启 dsh，也不用再改 profile 配置触发 reconcile**：
+
+- 模型侧：调用工具 `refresh_gtnhshell`（重建连接 + 重新 `tools/list`，返回工具数与新增/移除）。
+- 人工侧：设置页「刷新工具」，或 `POST http://127.0.0.1:61925/plugins/dsh-mcp-gtnhshell/refresh`（端口取当前 GUI URL）。
+- 后端接口：`GET /state`（连接状态与工具数）、`POST /test`、`GET /tools`、`POST /save`、`POST /clear-override`、`POST /import-default`，全部仅回环可访问。
+
+令牌两层：默认测试令牌从 `gtnh_shell_mcp/run/client/config/gtnhshell.properties` 导入后固定保存；临时覆盖令牌在设置页手填、可清除。两者只存 `$DSH_HOME/storages/gtnhshell-mcp.json`，不进 profile，也不进本仓。
+
+联调顺序：`.\tool\test-pack.ps1 -Case -World TEST -KeepUp`（日志出现端点就绪即可）→ 刷新工具 → 会话出现 `mcp__gtnhshell__*`。
+注意刷新后**同一步**里再调旧工具名会报 `unknown tool`，下一步自动恢复，不是故障。
 
 ## 惯例
 
