@@ -13,12 +13,12 @@ import com.google.gson.JsonObject;
 /** 清场回执：电路行与搬运行混排、截断与总数。 */
 class CleanJsonTest {
 
-    private static CleanJson.StepRow circuit(int previous) {
-        return new CleanJson.StepRow("circuit", "h-8f3a", null, null, 0L, 0L, previous, null);
+    private static StepRow circuit(int previous) {
+        return new StepRow("circuit", "h-8f3a", null, null, 0L, 0L, previous, null);
     }
 
-    private static CleanJson.StepRow item() {
-        return new CleanJson.StepRow("item", "item:minecraft:iron_ingot:0", null, "ae", 13L, 13L, null, null);
+    private static StepRow item() {
+        return new StepRow("item", "item:minecraft:iron_ingot:0", null, "ae", 13L, 13L, null, null);
     }
 
     @Test

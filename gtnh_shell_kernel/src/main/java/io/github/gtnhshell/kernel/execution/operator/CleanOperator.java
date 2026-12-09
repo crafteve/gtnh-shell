@@ -28,6 +28,7 @@ import io.github.gtnhshell.kernel.transfer.MachineTarget;
 import io.github.gtnhshell.kernel.transfer.MoveRequest;
 import io.github.gtnhshell.kernel.transfer.MoveStep;
 import io.github.gtnhshell.kernel.transfer.MoveStepResult;
+import io.github.gtnhshell.kernel.transfer.StepRow;
 import io.github.gtnhshell.kernel.transfer.TargetPicker;
 import io.github.gtnhshell.kernel.transfer.UncleanableHatches;
 
@@ -84,7 +85,7 @@ public final class CleanOperator extends BaseOperator {
     private boolean fluidsEnabled = true;
 
     /** 已执行的步骤。 */
-    private final List<CleanJson.StepRow> steps = new ArrayList<>();
+    private final List<StepRow> steps = new ArrayList<>();
 
     /** 被跳过的仓。 */
     private final List<CleanJson.SkipRow> skipped = new ArrayList<>();
@@ -154,8 +155,7 @@ public final class CleanOperator extends BaseOperator {
     /** 把一次清电路的结果并进步骤与跳过清单。 */
     private void appendCircuit(CircuitResult result) {
         for (CircuitResult.Row row : result.rows()) {
-            steps.add(
-                new CleanJson.StepRow("circuit", row.hatchId(), null, null, 0L, 0L, row.previous(), row.current()));
+            steps.add(new StepRow("circuit", row.hatchId(), null, null, 0L, 0L, row.previous(), row.current()));
         }
         for (CircuitResult.SkipRow row : result.skipped()) {
             skipped.add(new CleanJson.SkipRow(row.hatchId(), row.reason()));
@@ -269,7 +269,7 @@ public final class CleanOperator extends BaseOperator {
                 movedItems += moved;
             }
             steps.add(
-                new CleanJson.StepRow(
+                new StepRow(
                     fluid ? "fluid" : "item",
                     fluid ? content.fluidId() : content.itemId(),
                     fluid ? null : content.nbt(),
