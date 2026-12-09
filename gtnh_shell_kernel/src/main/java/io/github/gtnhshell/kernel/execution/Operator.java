@@ -33,6 +33,38 @@ public interface Operator {
      */
     String failureCode();
 
+    /**
+     * 运行中的进度明细，供查询工单时带回。
+     *
+     * <p>
+     * 明细是不带 {@code state} 与 {@code job} 的 JSON 对象文本，信封由结果层统一补；
+     * 返回 null 表示没有额外明细，查询回执保持 {@code {state, job}} 的原形状。
+     *
+     * <p>
+     * 实现不得抛异常：本方法在收包路径上直接调用，没有兜底，抛出去会让这次查询收不到回执。
+     *
+     * @return 明细 JSON；没有时为 null
+     */
+    default String progressJson() {
+        return null;
+    }
+
+    /**
+     * 取消时的现场明细。
+     *
+     * <p>
+     * 明细是不带 {@code state} 与 {@code job} 的 JSON 对象文本，信封由结果层统一补；
+     * 返回 null 表示没有额外明细，取消回执保持 {@code {state, job}} 的原形状。
+     *
+     * <p>
+     * 实现不得抛异常：本方法在收包路径上直接调用，没有兜底，抛出去会让这次取消收不到回执。
+     *
+     * @return 明细 JSON；没有时为 null
+     */
+    default String cancelPayloadJson() {
+        return null;
+    }
+
     /** 一步的结果。 */
     enum Outcome {
 

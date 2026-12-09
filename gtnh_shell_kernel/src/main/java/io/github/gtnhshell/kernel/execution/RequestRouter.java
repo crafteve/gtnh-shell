@@ -133,8 +133,15 @@ public final class RequestRouter {
             reply(player, message.requestId(), entry.payload());
             return;
         }
-        if (QueueRegistry.findRunning(jobId) != null) {
-            reply(player, message.requestId(), ResultJson.running(jobId));
+        QueueEntry running = QueueRegistry.findRunning(jobId);
+        if (running != null) {
+            reply(
+                player,
+                message.requestId(),
+                ResultJson.running(
+                    jobId,
+                    running.operator()
+                        .progressJson()));
             return;
         }
         reply(player, message.requestId(), ResultJson.unknownJob(jobId));
@@ -150,7 +157,10 @@ public final class RequestRouter {
         }
         QueueEntry running = QueueRegistry.cancel(jobId, consoleId);
         if (running != null) {
-            String payload = ResultJson.cancelled(jobId);
+            String payload = ResultJson.cancelled(
+                jobId,
+                running.operator()
+                    .cancelPayloadJson());
             ResultTable.put(ResultEntry.of(jobId, consoleId, payload));
             reply(player, message.requestId(), payload);
             return;

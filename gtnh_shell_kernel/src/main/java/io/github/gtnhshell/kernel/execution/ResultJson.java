@@ -1,6 +1,7 @@
 package io.github.gtnhshell.kernel.execution;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /**
  * 结果 JSON 的标准写法，保证所有终态都带 {@code state}。
@@ -49,17 +50,33 @@ public final class ResultJson {
      * @return JSON 文本
      */
     public static String failure(String code, String extra) {
-        if (extra == null || extra.isEmpty()) {
+        JsonObject root = merge(extra);
+        if (root == null) {
             return failure(code);
         }
+        root.addProperty("state", FAILED);
+        root.addProperty("code", code == null ? "internal_error" : code);
+        return root.toString();
+    }
+
+    /**
+     * 把操作器给的明细解析成信封底稿；明细为空或不是 JSON 对象时返回 null。
+     *
+     * <p>
+     * 三个带明细的构造共用这一处，保证「明细不合法就退回单参数形状」只有一种写法。
+     *
+     * @param extra 明细 JSON 文本，可为空
+     * @return 底稿；不可用时为 null
+     */
+    private static JsonObject merge(String extra) {
+        if (extra == null || extra.isEmpty()) {
+            return null;
+        }
         try {
-            JsonObject root = new com.google.gson.JsonParser().parse(extra)
+            return new JsonParser().parse(extra)
                 .getAsJsonObject();
-            root.addProperty("state", FAILED);
-            root.addProperty("code", code == null ? "internal_error" : code);
-            return root.toString();
-        } catch (RuntimeException e) {
-            return failure(code);
+        } catch (RuntimeException error) {
+            return null;
         }
     }
 
@@ -77,6 +94,27 @@ public final class ResultJson {
     }
 
     /**
+     * 构造一个带明细的「还在跑」的结果。
+     *
+     * <p>
+     * 明细是操作器自己拼的 JSON 对象，字段会并进信封；{@code state} 与 {@code job} 以本方法为准，
+     * 明细里的同名字段会被覆盖。明细为空或不合法时退回只有工单号的形状。
+     *
+     * @param jobId 工单号
+     * @param extra 明细 JSON 文本，可为空
+     * @return JSON 文本
+     */
+    public static String running(String jobId, String extra) {
+        JsonObject root = merge(extra);
+        if (root == null) {
+            return running(jobId);
+        }
+        root.addProperty("state", RUNNING);
+        root.addProperty("job", jobId);
+        return root.toString();
+    }
+
+    /**
      * 构造一个「已取消」的结果。
      *
      * @param jobId 工单号
@@ -84,6 +122,27 @@ public final class ResultJson {
      */
     public static String cancelled(String jobId) {
         JsonObject root = new JsonObject();
+        root.addProperty("state", CANCELLED);
+        root.addProperty("job", jobId);
+        return root.toString();
+    }
+
+    /**
+     * 构造一个带明细的「已取消」的结果。
+     *
+     * <p>
+     * 明细是操作器自己拼的 JSON 对象，字段会并进信封；{@code state} 与 {@code job} 以本方法为准，
+     * 明细里的同名字段会被覆盖。明细为空或不合法时退回只有工单号的形状。
+     *
+     * @param jobId 工单号
+     * @param extra 明细 JSON 文本，可为空
+     * @return JSON 文本
+     */
+    public static String cancelled(String jobId, String extra) {
+        JsonObject root = merge(extra);
+        if (root == null) {
+            return cancelled(jobId);
+        }
         root.addProperty("state", CANCELLED);
         root.addProperty("job", jobId);
         return root.toString();

@@ -2,7 +2,9 @@ package io.github.gtnhshell.kernel.execution;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import io.github.gtnhshell.kernel.KernelMod;
 
@@ -118,16 +120,29 @@ public final class ConsoleQueue {
     /**
      * 推进一段时间：从游标处轮转，做完的出队并交给收尾回调。
      *
+     * <p>
+     * 返回 {@link Operator.Outcome#WAITING} 的项记进本 tick 的已等集合，随后跳过它，
+     * 保证一项每 tick 最多推进一次；全部待办都在等时立刻收手，不拿 guard 空转。
+     * 集合只活一次 drain，也就是一个 tick，所以不需要任何清理。
+     *
      * @param deadlineNanos 本队列本次的截止时刻
      * @param sink          收尾去向
      */
     public void drain(long deadlineNanos, CompletionSink sink) {
+        Set<String> parked = new HashSet<>();
         int guard = entries.size() * 2 + 8;
         while (guard-- > 0 && !entries.isEmpty() && System.nanoTime() < deadlineNanos) {
+            if (allParked(entries, parked)) {
+                break;
+            }
             if (cursor >= entries.size()) {
                 cursor = 0;
             }
             QueueEntry entry = entries.get(cursor);
+            if (isParked(entry, parked)) {
+                cursor++;
+                continue;
+            }
             Operator.Outcome outcome;
             try {
                 outcome = entry.operator()
@@ -153,6 +168,9 @@ public final class ConsoleQueue {
                             .failureCode(),
                         entry.operator()
                             .payloadJson()));
+            } else if (outcome == Operator.Outcome.WAITING) {
+                parked.add(entry.requestId());
+                cursor++;
             } else {
                 cursor++;
             }
@@ -160,6 +178,37 @@ public final class ConsoleQueue {
         if (cursor >= entries.size()) {
             cursor = 0;
         }
+    }
+
+    /**
+     * 这一项本 tick 是否已经停在等外部条件。
+     *
+     * @param entry  待办
+     * @param parked 本 tick 已等的请求号
+     * @return 已等为 true
+     */
+    static boolean isParked(QueueEntry entry, Set<String> parked) {
+        return entry != null && parked.contains(entry.requestId());
+    }
+
+    /**
+     * 剩下的待办是否都已停在等外部条件。
+     *
+     * <p>
+     * 必须逐项比对：完成项会从 entries 出队，而 {@code parked} 里仍留着它们的请求号，
+     * 拿两边大小比会把「还有没推进的项」误判成「全都在等」。
+     *
+     * @param entries 待办
+     * @param parked  本 tick 已等的请求号
+     * @return 全部已等为 true；待办为空也算 true
+     */
+    static boolean allParked(List<QueueEntry> entries, Set<String> parked) {
+        for (QueueEntry entry : entries) {
+            if (!isParked(entry, parked)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
