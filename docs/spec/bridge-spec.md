@@ -4,6 +4,7 @@
 >
 > v3 增补：`probe`、`listItems`、`findItems` 三个门面方法与对应操作码 5/6/7。
 > v4 增补：`move`、`clean`、`setCircuit` 三个门面方法与操作码 8/9/10。
+> v5 增补：`collect` 门面方法与操作码 11。
 
 ## 为什么走网络包
 
@@ -27,10 +28,12 @@
   public static String move(String console, String from, String to, String item, long count, String nbt, String fromSlot, String toSlot, String fromHatch, String toHatch, int steps)
   public static String clean(String console, String from, String to, String scope, int kindsLimit, long maxItem, long maxFluid, int steps)
   public static String setCircuit(String console, String target, int circuit)
+  public static String collect(String console, String target, String to, String expectJson, String channel, int maxRounds, int idleTicks, int stepsLimit)
 返回：JSON 文本，顶层必带 "state"
 ```
 
 `findItems` 的 `idsJson` 是 JSON 数组文本（如 `["item:minecraft:iron_ingot:0"]`）；桥已经把查询词筛成 id，内核不做字符串匹配。
+`collect` 的 `expectJson` 同理，是主产物名单的 JSON 数组文本；空串表示不检查。
 
 约束：
 
@@ -64,13 +67,15 @@
 | 8 | `MOVE` | 是 |
 | 9 | `CLEAN` | 是 |
 | 10 | `SET_CIRCUIT` | 是 |
+| 11 | `COLLECT` | 是 |
 
 ## 执行模型
 
 - 收包在主线程（原版收包由 `MinecraftServer.tick()` 里的网络分发完成），所以校验与查世界都在主线程。
 - 入队后由每个 tick 的 `ServerTickEvent(END)` 轮转推进：**游标轮转**，不做队头阻塞。
 - 预算：每个控制台每 tick 八毫秒，单次访问最多十六步；全服每 tick 二十毫秒强制停手。
-- 操作器返回 `DONE / CONTINUE / WAITING / FAILED`；`WAITING` 表示在等外部条件，不占预算。
+- 操作器返回 `DONE / CONTINUE / WAITING / FAILED`；`WAITING` 表示在等外部条件，不占预算，
+  且**同一项一个 tick 最多推进一次**：一个 tick 内已等待的项会被跳过，全部在等时立刻收手。
 - 控制台区块卸载或方块被拆：该队列整队作废，每一项都以 `console_not_loaded` 收尾。
 
 ## 结果表
@@ -127,6 +132,8 @@
 | `too_much_fluid` | 单种流体超过 maxFluid |
 | `no_target` | 没接 ME 网络且绑定表里没有可用容器 |
 | `source_increased` | 清场过程中来源数量变多（外部补料） |
+| `unexpected_output` | 值守收产物：`expect` 一笔都没命中 |
+| `machine_missing` | 值守收产物：目标机器不在了；精确码在 `detail` |
 | `dimension_mismatch` | 绑定与控制台不在同一维度 |
 | `unloaded` | 目标区块未加载 |
 | `internal_error` | 操作器抛异常 |
@@ -151,6 +158,9 @@
 ```
 
 `job_status` / `job_cancel`：结果表里的原文，或 `{"state":"running","job":"r-…"}`，或 `job_unknown`。
+运行中若操作器提供了进度明细（目前只有 `run_collect`），`running` 还会带上 `rounds`、`collected`、
+`unexpected`、`machine`（阶段与进度）、`idleTicks`、`elapsedSeconds`。取消时若操作器提供了现场，
+`cancelled` 也会带上同样的明细字段。
 
 `job_list`：`{"state":"done","console":…,"running":[{"job":…,"state":"queued"}],"completed":[{"job":…}]}`。
 
@@ -183,6 +193,59 @@
  "changedCount":1,"skipped":[]}
 ```
 
+`run_collect`（值守收产物，操作码 11）：
+
+```json
+{"state":"done","reason":"no_input","rounds":12,
+ "collected":[{"kind":"item","id":"item:minecraft:iron_ingot:0","name":"铁锭","count":768}],
+ "unexpected":[],
+ "machine":{"phase":"idle","check":"insufficient_input","shutdown":null,"circuit":5},
+ "stepCount":12,
+ "steps":[{"kind":"item","id":"item:minecraft:iron_ingot:0","to":"ae","requested":64,"moved":64}],
+ "stepsTotal":12,"stepsTruncated":false}
+```
+
+运行中由 `job_status` 带回：
+
+```json
+{"state":"running","job":"r-…","rounds":7,
+ "collected":[…],"unexpected":[],
+ "machine":{"phase":"running","progress":{"now":120,"total":500},"check":"success"},
+ "idleTicks":0,"elapsedSeconds":96}
+```
+
+参数：
+
+| 参数 | 缺省 | 说明 |
+|---|---|---|
+| `console` | 必填 | 控制台令牌 |
+| `target` | 必填 | 机器绑定 id：单方块机器或已成形多方块控制器 |
+| `to` | 先 ME 网络再绑定容器 | `ae` 或绑定 id；机器不能作目标 |
+| `expect` | 空 | 契约 id 数组，只作告警；前缀必须与 `channel` 兼容，否则 `bad_argument` |
+| `maxRounds` | 0（不限） | 每成功搬一笔算一轮 |
+| `idleTicks` | 20 | 连续多少 tick 没看到 running 算停 |
+| `channel` | `all` | `item` 或 `fluid` 或 `all` |
+| `stepsLimit` | 20 | 回执最多列几条步骤，0 表示不列，上限 200 |
+
+**没有总时长参数**：一个配方跑几百秒是常态，十轮下来一小时以上也属正常，按时长收手会让工单
+在正确工作的时刻错误退出。收场只有三种——机器停住（`idleTicks`）、收满轮次（`maxRounds`）、
+人工 `job_cancel`。
+
+`reason` 词表：
+
+| reason | 含义 |
+|---|---|
+| `no_input` | 检查结果含 `insufficient_input` 或 `no_recipe`，没料了 |
+| `stalled` | 检查结果其它非空值，缺电或输出满 |
+| `ended` | 检查结果读不到 |
+| `max_rounds` | 收满 `maxRounds` |
+| `cancelled` | 被取消 |
+| `unexpected_output` | expect 一笔都没命中，同时有名单外产物 |
+| `machine_missing` | 机器被拆、区块卸载、未成形或维度不符；精确码在 `detail` |
+| `dest_full` | 所有目标都装不下 |
+
+失败时 `state` 为 `failed`，`code` 与 `reason` 同名；`machine_missing` 的精确世界层码放 `detail`。
+成功时 `state` 为 `done`。取消走信封的 `cancelled`，明细里同样带 `reason`、`rounds`、清单与步骤。
 ## 流程
 
 ```
