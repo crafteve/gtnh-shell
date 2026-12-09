@@ -1,5 +1,10 @@
 package io.github.gtnhshell.kernel.execution.operator;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
@@ -66,6 +71,53 @@ public final class Args {
                 .getAsString();
             return value == null || value.isEmpty() ? null : value;
         } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 取整数参数，缺失或类型不对时用缺省值。
+     *
+     * @param name     参数名
+     * @param fallback 缺省值
+     * @return 参数值
+     */
+    public int integer(String name, int fallback) {
+        Integer value = integer(name);
+        return value == null ? fallback : value;
+    }
+
+    /**
+     * 取字符串数组参数。
+     *
+     * <p>
+     * 与其它取值方法不同：类型不对时返回 null 而不是空清单，因为「名单写错了」和「没配名单」
+     * 是两件事，前者必须由调用方报 {@code bad_argument}，不许静默当成没填。
+     *
+     * @param name 参数名
+     * @return 名单；缺失或空数组时为空清单，值不是字符串数组时为 null
+     */
+    public List<String> strings(String name) {
+        if (args == null || !args.has(name)
+            || args.get(name)
+                .isJsonNull()) {
+            return List.of();
+        }
+        try {
+            JsonArray array = args.get(name)
+                .getAsJsonArray();
+            List<String> values = new ArrayList<>();
+            for (JsonElement element : array) {
+                if (element == null || element.isJsonNull()) {
+                    continue;
+                }
+                String value = element.getAsString();
+                if (value != null && !value.isEmpty()) {
+                    values.add(value);
+                }
+            }
+            return values;
+        } catch (RuntimeException error) {
             return null;
         }
     }

@@ -329,8 +329,27 @@ public final class MachineSlots {
         return null;
     }
 
-    /** 仓的库存。 */
-    private static IInventory inventoryOf(MetaTileEntity hatch) {
+    /**
+     * 方块的库存。
+     *
+     * <p>
+     * 搬运、配电路与读电路共用这一份：多方块的仓是元实体、单方块是方块实体本身，
+     * 两种宿主都从这里取，别再各写一遍。
+     *
+     * @param tile 方块实体
+     * @return 库存；不是容器时为 null
+     */
+    public static IInventory inventoryOf(TileEntity tile) {
+        return tile instanceof IInventory inventory ? inventory : null;
+    }
+
+    /**
+     * 仓的库存。
+     *
+     * @param hatch 仓
+     * @return 库存；不是容器或读失败时为 null
+     */
+    public static IInventory inventoryOf(MetaTileEntity hatch) {
         if (hatch == null) {
             return null;
         }

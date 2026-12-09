@@ -38,5 +38,8 @@ public final class OpCode {
     /** 配电路：把一台机器的虚拟电路板槽统一设成同一号或清空。 */
     public static final int SET_CIRCUIT = 10;
 
+    /** 值守收产物：机器运行中不停把产物搬走，直到机器停住。 */
+    public static final int COLLECT = 11;
+
     private OpCode() {}
 }

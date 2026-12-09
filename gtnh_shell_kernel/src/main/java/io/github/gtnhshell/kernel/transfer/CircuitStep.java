@@ -5,10 +5,8 @@ import java.util.List;
 
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.tileentity.TileEntity;
 
 import gregtech.api.interfaces.IConfigurationCircuitSupport;
-import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.api.util.GTUtility;
 import io.github.gtnhshell.kernel.console.TileConsole;
@@ -66,7 +64,7 @@ public final class CircuitStep {
         if (!(target.meta() instanceof IConfigurationCircuitSupport support)) {
             return CircuitResult.failed(target.id(), circuit, "not_configurable");
         }
-        IInventory inventory = inventoryOf(target.tile());
+        IInventory inventory = MachineSlots.inventoryOf(target.tile());
         if (inventory == null || support.getCircuitSlot() < 0) {
             return CircuitResult.failed(target.id(), circuit, "not_configurable");
         }
@@ -82,7 +80,7 @@ public final class CircuitStep {
         List<CircuitResult.Row> rows = new ArrayList<>();
         List<CircuitResult.SkipRow> skipped = new ArrayList<>();
         for (MachineSlots.HatchRef ref : MachineSlots.circuitHatches(multi)) {
-            IInventory inventory = inventoryOf(ref.hatch());
+            IInventory inventory = MachineSlots.inventoryOf(ref.hatch());
             int slot = ((IConfigurationCircuitSupport) ref.hatch()).getCircuitSlot();
             if (inventory == null || slot < 0) {
                 skipped.add(new CircuitResult.SkipRow(ref.id(), "no_circuit_slot"));
@@ -125,23 +123,5 @@ public final class CircuitStep {
         }
         rows.add(CircuitResult.row(hatchId, previous, circuit == 0 ? null : circuit));
         return null;
-    }
-
-    /** 方块实体的库存。 */
-    private static IInventory inventoryOf(TileEntity tile) {
-        return tile instanceof IInventory inventory ? inventory : null;
-    }
-
-    /** 仓的库存。 */
-    private static IInventory inventoryOf(MetaTileEntity hatch) {
-        if (hatch == null) {
-            return null;
-        }
-        try {
-            Object hatchTile = hatch.getBaseMetaTileEntity();
-            return hatchTile instanceof IInventory inventory ? inventory : null;
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 }

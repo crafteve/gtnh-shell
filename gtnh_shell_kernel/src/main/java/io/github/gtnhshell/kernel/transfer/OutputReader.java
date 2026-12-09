@@ -28,7 +28,7 @@ import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
 public final class OutputReader {
 
     /** 单方块流体的位置键，与槽位枚举保持同一个值。 */
-    public static final String FLUID_KEY = "fluid";
+    private static final String FLUID_KEY = "fluid";
 
     private OutputReader() {}
 

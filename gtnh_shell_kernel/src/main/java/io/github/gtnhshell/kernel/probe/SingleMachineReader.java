@@ -204,8 +204,17 @@ public final class SingleMachineReader {
         return id instanceof String ? (String) id : null;
     }
 
-    /** 停机原因。 */
-    static String shutdownOf(TileEntity tile, Object machine) {
+    /**
+     * 停机原因。
+     *
+     * <p>
+     * 单方块可能把原因挂在方块实体上而不是元实体上，所以两个位置都要看。
+     *
+     * @param tile    方块实体
+     * @param machine 机器元实体
+     * @return 停机原因 id；读不到时为 null
+     */
+    public static String shutdownOf(TileEntity tile, Object machine) {
         Object reason = Reflect.field(machine, "mShutDownReason");
         if (reason == null && tile instanceof IGregTechTileEntity) {
             reason = Reflect.field(tile, "mShutDownReason");

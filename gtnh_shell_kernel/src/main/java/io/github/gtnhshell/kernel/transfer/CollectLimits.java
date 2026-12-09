@@ -34,7 +34,7 @@ public record CollectLimits(int maxRounds, int timeoutSeconds, int idleTicks, in
      */
     public static CollectLimits of(int maxRounds, int timeoutSeconds, int idleTicks, int stepsLimit) {
         return new CollectLimits(
-            Math.max(0, maxRounds),
+            Math.max(DEFAULT_MAX_ROUNDS, maxRounds),
             timeoutSeconds <= 0 ? DEFAULT_TIMEOUT_SECONDS : timeoutSeconds,
             idleTicks <= 0 ? DEFAULT_IDLE_TICKS : idleTicks,
             Math.max(
