@@ -18,9 +18,6 @@ public final class CollectReason {
     /** 停了但读不到原因。 */
     public static final String ENDED = "ended";
 
-    /** 跑满了总时长。 */
-    public static final String TIMEOUT = "timeout";
-
     /** 收满约定的轮次。 */
     public static final String MAX_ROUNDS = "max_rounds";
 

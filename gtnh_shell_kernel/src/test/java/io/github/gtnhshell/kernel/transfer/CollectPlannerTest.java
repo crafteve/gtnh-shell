@@ -1,7 +1,6 @@
 package io.github.gtnhshell.kernel.transfer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -9,13 +8,11 @@ import org.junit.jupiter.api.Test;
 import io.github.gtnhshell.kernel.probe.MachinePhase;
 
 /**
- * 值守收产物的判定核心：搬空前后、空闲计数、超时与轮次、expect 零命中。
+ * 值守收产物的判定核心：轮次上限、搬空前后、空闲计数、expect 零命中。
  */
 class CollectPlannerTest {
 
-    private static final long STARTED = 1_000_000L;
-
-    private static final CollectLimits LIMITS = CollectLimits.of(0, 1800, 20, 20);
+    private static final CollectLimits LIMITS = CollectLimits.of(0, 20, 20);
 
     @Test
     void collectsWhileOutputHasContentAndResetsIdle() {
@@ -25,22 +22,6 @@ class CollectPlannerTest {
         CollectPlanner.Decision decision = decide(scene);
         assertEquals(CollectPlanner.Action.COLLECT, decision.action());
         assertEquals(0, decision.idleTicks());
-        assertTrue(decision.hadOutput());
-    }
-
-    @Test
-    void timeoutEndsEvenWhileOutputHasContent() {
-        Scene scene = new Scene();
-        scene.outputEmpty = false;
-        scene.rounds = 4;
-        scene.hadOutput = true;
-        scene.nowMillis = STARTED + 3_600_000L;
-        CollectPlanner.Decision decision = decide(scene);
-        assertEquals(CollectPlanner.Action.END_DONE, decision.action());
-        assertEquals(CollectReason.TIMEOUT, decision.reason());
-        // 这一批没搬空，不算一轮。
-        assertEquals(4, decision.rounds());
-        assertTrue(decision.hadOutput());
     }
 
     @Test
@@ -116,8 +97,7 @@ class CollectPlannerTest {
         scene.idleTicks = 19;
         scene.idleTickStamp = 6L;
         scene.nowTick = 7L;
-        CollectPlanner.Decision decision = decide(scene);
-        assertEquals(CollectReason.STALLED, decision.reason());
+        assertEquals(CollectReason.STALLED, decide(scene).reason());
     }
 
     @Test
@@ -137,34 +117,24 @@ class CollectPlannerTest {
     }
 
     @Test
-    void timeoutWinsOverMaxRounds() {
+    void maxRoundsReachedEndsBeforeMoving() {
         Scene scene = new Scene();
-        scene.nowMillis = STARTED + 1_800_000L;
-        scene.rounds = 4;
-        scene.hadOutput = false;
-        CollectPlanner.Decision decision = CollectPlanner.decide(scene.view(), CollectLimits.of(2, 1800, 20, 20));
-        assertEquals(CollectPlanner.Action.END_DONE, decision.action());
-        assertEquals(CollectReason.TIMEOUT, decision.reason());
-    }
-
-    @Test
-    void maxRoundsEndsAtBatchBoundary() {
-        Scene scene = new Scene();
-        scene.rounds = 1;
-        scene.hadOutput = true;
-        CollectPlanner.Decision decision = CollectPlanner.decide(scene.view(), CollectLimits.of(2, 1800, 20, 20));
+        scene.outputEmpty = false;
+        scene.rounds = 2;
+        CollectPlanner.Decision decision = CollectPlanner.decide(scene.view(), CollectLimits.of(2, 20, 20));
         assertEquals(CollectPlanner.Action.END_DONE, decision.action());
         assertEquals(CollectReason.MAX_ROUNDS, decision.reason());
-        assertEquals(2, decision.rounds());
-        assertFalse(decision.hadOutput());
     }
 
     @Test
-    void roundsOnlyMoveWhenBatchEnds() {
+    void maxRoundsNotReachedKeepsMoving() {
         Scene scene = new Scene();
-        scene.rounds = 5;
-        scene.hadOutput = false;
-        assertEquals(5, decide(scene).rounds());
+        scene.outputEmpty = false;
+        scene.rounds = 1;
+        assertEquals(
+            CollectPlanner.Action.COLLECT,
+            CollectPlanner.decide(scene.view(), CollectLimits.of(2, 20, 20))
+                .action());
     }
 
     @Test
@@ -192,6 +162,7 @@ class CollectPlannerTest {
         CollectPlanner.Decision decision = decide(scene);
         assertEquals(CollectPlanner.Action.WAIT, decision.action());
         assertEquals(1L, decision.nextProbeTick());
+        assertTrue(decision.reason() == null);
     }
 
     private static CollectPlanner.Decision decide(Scene scene) {
@@ -202,7 +173,6 @@ class CollectPlannerTest {
     private static final class Scene {
 
         private boolean outputEmpty = true;
-        private boolean hadOutput;
         private String phase = MachinePhase.IDLE;
         private String check;
         private int progressNow;
@@ -214,12 +184,10 @@ class CollectPlannerTest {
         private int expectMiss;
         private boolean expectActive;
         private long nowTick;
-        private long nowMillis = STARTED;
 
         private CollectPlanner.View view() {
             return new CollectPlanner.View(
                 outputEmpty,
-                hadOutput,
                 phase,
                 check,
                 progressNow,
@@ -230,8 +198,6 @@ class CollectPlannerTest {
                 expectHit,
                 expectMiss,
                 expectActive,
-                STARTED,
-                nowMillis,
                 nowTick);
         }
     }

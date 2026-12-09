@@ -69,7 +69,7 @@ public final class CollectOperator extends BaseOperator {
     private boolean finished;
 
     /** 限额。 */
-    private CollectLimits limits = CollectLimits.of(0, 0, 0, -1);
+    private CollectLimits limits = CollectLimits.of(0, 0, -1);
 
     /** 目标机器绑定 id。 */
     private String targetId;
@@ -83,11 +83,8 @@ public final class CollectOperator extends BaseOperator {
     /** 已执行的搬运步骤。 */
     private final List<StepRow> steps = new ArrayList<>();
 
-    /** 已收轮次：一次「输出由非空到空」算一轮。 */
+    /** 已收轮次：每成功搬运一笔算一轮。 */
     private int rounds;
-
-    /** 上次搬空以来输出侧是否出现过内容。 */
-    private boolean hadOutput;
 
     /** 已累计的空闲 tick 数。 */
     private int idleTicks;
@@ -239,11 +236,8 @@ public final class CollectOperator extends BaseOperator {
         }
         itemsEnabled = !CHANNEL_FLUID.equals(channel);
         fluidsEnabled = !CHANNEL_ITEM.equals(channel);
-        limits = CollectLimits.of(
-            values.integer("maxRounds", 0),
-            values.integer("timeoutSeconds", 0),
-            values.integer("idleTicks", 0),
-            values.integer("stepsLimit", -1));
+        limits = CollectLimits
+            .of(values.integer("maxRounds", 0), values.integer("idleTicks", 0), values.integer("stepsLimit", -1));
         List<String> expect = values.strings("expect");
         if (expect == null || !CollectTally.compatible(expect, itemsEnabled, fluidsEnabled)) {
             return "bad_argument";
@@ -258,12 +252,11 @@ public final class CollectOperator extends BaseOperator {
         return null;
     }
 
-    /** 组一份判定现场。输出非空时不填机器字段：判定第一步就会返回「去搬」，不会看它们。 */
+    /** 组一份判定现场。输出非空时不填机器字段：判定会直接返回「去搬」，不会看它们。 */
     private CollectPlanner.View view(boolean outputEmpty, long tick) {
         boolean machineKnown = outputEmpty && reading != null;
         return new CollectPlanner.View(
             outputEmpty,
-            hadOutput,
             machineKnown ? reading.phase() : null,
             machineKnown ? reading.check() : null,
             machineKnown ? reading.progressNow() : 0,
@@ -274,15 +267,11 @@ public final class CollectOperator extends BaseOperator {
             tally.expectHit(),
             tally.expectMiss(),
             tally.expectActive(),
-            startedMillis,
-            System.currentTimeMillis(),
             tick);
     }
 
-    /** 把判定的计数新值写回。 */
+    /** 把判定的计数新值写回；轮次由搬运成功时自己累加，不归判定管。 */
     private void apply(CollectPlanner.Decision decision) {
-        rounds = decision.rounds();
-        hadOutput = decision.hadOutput();
         idleTicks = decision.idleTicks();
         idleTickStamp = decision.idleTickStamp();
         nextProbeTick = decision.nextProbeTick();
@@ -306,6 +295,7 @@ public final class CollectOperator extends BaseOperator {
             MoveStepResult result = MoveStep.run(console, request(slot.key(), content, target.id(), amount));
             long moved = result.moved();
             if (moved > 0L) {
+                rounds++;
                 tally.add(content, moved);
                 steps.add(
                     new StepRow(

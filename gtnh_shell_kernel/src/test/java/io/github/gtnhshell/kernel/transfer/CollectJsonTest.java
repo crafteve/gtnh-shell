@@ -197,7 +197,7 @@ class CollectJsonTest {
     void collectedAndUnexpectedAreAlwaysArrays() {
         JsonObject json = new JsonParser()
             .parse(
-                CollectJson.done(CollectReason.TIMEOUT, null, 0, List.of(), List.of(), List.of(), 20)
+                CollectJson.done(CollectReason.MAX_ROUNDS, null, 0, List.of(), List.of(), List.of(), 20)
                     .toString())
             .getAsJsonObject();
         assertTrue(
