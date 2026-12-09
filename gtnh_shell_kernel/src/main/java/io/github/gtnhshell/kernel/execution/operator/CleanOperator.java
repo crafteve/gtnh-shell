@@ -5,19 +5,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import net.minecraft.inventory.IInventory;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.world.World;
-import net.minecraftforge.fluids.IFluidHandler;
 
 import com.google.gson.JsonObject;
 
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
-import io.github.gtnhshell.kernel.ae.ConsoleGrid;
-import io.github.gtnhshell.kernel.console.Binding;
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
-import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
 import io.github.gtnhshell.kernel.probe.MachineState;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
@@ -34,6 +28,7 @@ import io.github.gtnhshell.kernel.transfer.MachineTarget;
 import io.github.gtnhshell.kernel.transfer.MoveRequest;
 import io.github.gtnhshell.kernel.transfer.MoveStep;
 import io.github.gtnhshell.kernel.transfer.MoveStepResult;
+import io.github.gtnhshell.kernel.transfer.TargetPicker;
 import io.github.gtnhshell.kernel.transfer.UncleanableHatches;
 
 /**
@@ -51,9 +46,6 @@ import io.github.gtnhshell.kernel.transfer.UncleanableHatches;
  * 取消后只回 {@code cancelled}，不带步骤，取消后先查现状再决定是否重试。
  */
 public final class CleanOperator extends BaseOperator {
-
-    /** ME 网络的保留 id。 */
-    private static final String AE = "ae";
 
     /** 两种来源通道的取值。 */
     private static final String SCOPE_ITEMS = "items";
@@ -98,7 +90,7 @@ public final class CleanOperator extends BaseOperator {
     private final List<CleanJson.SkipRow> skipped = new ArrayList<>();
 
     /** 目标，按优先顺序。 */
-    private final List<Target> targets = new ArrayList<>();
+    private final List<TargetPicker.Target> targets = new ArrayList<>();
 
     /** 当前剩余内容。 */
     private Map<String, Content> remaining = new LinkedHashMap<>();
@@ -209,10 +201,16 @@ public final class CleanOperator extends BaseOperator {
         if (precheck != null) {
             return precheck;
         }
-        String targetError = resolveTargets(console, console.getWorldObj());
-        if (targetError != null) {
-            return targetError;
+        TargetPicker.Resolved resolved = TargetPicker.resolve(
+            console,
+            fromId,
+            Args.of(args)
+                .stringOrNull("to"));
+        if (!resolved.ok()) {
+            return resolved.failureCode();
         }
+        targets.clear();
+        targets.addAll(resolved.targets());
         finished = remaining.isEmpty();
         return null;
     }
@@ -243,7 +241,7 @@ public final class CleanOperator extends BaseOperator {
         long amount = CleanPlanner.amountOf(content);
         boolean fluid = content.fluidId() != null;
         List<CleanPlanner.TargetCapacity> capacities = new ArrayList<>();
-        for (Target target : targets) {
+        for (TargetPicker.Target target : targets) {
             if (fluid && !target.fluids()) {
                 continue;
             }
@@ -316,62 +314,6 @@ public final class CleanOperator extends BaseOperator {
         return new Source(CleanPlanner.aggregate(contents), skips, null);
     }
 
-    /** 定目标：显式就用显式的，否则 AE 优先、再按绑定顺序找容器。 */
-    private String resolveTargets(TileConsole console, World world) {
-        String to = Args.of(args)
-            .stringOrNull("to");
-        if (to != null) {
-            Target target = targetOf(console, world, to);
-            if (target == null) {
-                return "bad_target";
-            }
-            targets.add(target);
-            return null;
-        }
-        if (aeOnline(console)) {
-            targets.add(new Target(AE, true, true));
-        }
-        for (NamedBinding named : console.namedBindings()) {
-            if (named.id()
-                .equals(fromId)) {
-                continue;
-            }
-            Target target = targetOf(console, world, named.id());
-            if (target != null) {
-                targets.add(target);
-            }
-        }
-        return targets.isEmpty() ? "no_target" : null;
-    }
-
-    /** 解析一个候选目标；机器、未加载、不是容器都返回 null。 */
-    private Target targetOf(TileConsole console, World world, String id) {
-        if (AE.equals(id)) {
-            return new Target(AE, true, true);
-        }
-        Binding binding = console.bindings()
-            .byId(id);
-        if (binding == null || binding.dim() != world.provider.dimensionId) {
-            return null;
-        }
-        if (!world.blockExists(binding.x(), binding.y(), binding.z())) {
-            return null;
-        }
-        TileEntity tile = world.getTileEntity(binding.x(), binding.y(), binding.z());
-        if (tile == null) {
-            return null;
-        }
-        if (MachineTarget.isMachine(MachineTarget.metaOf(tile))) {
-            return null;
-        }
-        boolean items = tile instanceof IInventory;
-        boolean fluids = tile instanceof IFluidHandler;
-        if (!items && !fluids) {
-            return null;
-        }
-        return new Target(id, items, fluids);
-    }
-
     /** 目标对一种内容还能收多少。 */
     private long capacityOf(TileConsole console, String targetId, Content content, long amount) {
         IEndpoint endpoint = Endpoints.of(targetId, console);
@@ -425,7 +367,7 @@ public final class CleanOperator extends BaseOperator {
     /** 成功回执。 */
     private String payload() {
         List<String> targetIds = new ArrayList<>();
-        for (Target target : targets) {
+        for (TargetPicker.Target target : targets) {
             targetIds.add(target.id());
         }
         return CleanJson.success(fromId, targetIds, steps, skipped, limits.stepsLimit(), movedItems, movedFluid)
@@ -438,12 +380,6 @@ public final class CleanOperator extends BaseOperator {
             code,
             CleanJson.failure(code, fromId, steps, skipped, steps.size())
                 .toString());
-    }
-
-    /** 控制台的 ME 网络是否在线。 */
-    private static boolean aeOnline(TileConsole console) {
-        ConsoleGrid grid = console.grid();
-        return grid != null && grid.isOnline();
     }
 
     /** 取整数参数。 */
@@ -460,15 +396,6 @@ public final class CleanOperator extends BaseOperator {
         Long value = values.longValue(name);
         return value == null ? fallback : value;
     }
-
-    /**
-     * 一个目标及其能接受的通道。
-     *
-     * @param id     目标 id
-     * @param items  能否收物品
-     * @param fluids 能否收流体
-     */
-    private record Target(String id, boolean items, boolean fluids) {}
 
     /**
      * 一次读取的来源内容。
