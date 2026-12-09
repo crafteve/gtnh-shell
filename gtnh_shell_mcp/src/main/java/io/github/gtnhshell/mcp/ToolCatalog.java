@@ -73,6 +73,9 @@ public final class ToolCatalog {
     /** 配电路工具名。 */
     public static final String RUN_SET_CIRCUIT_TOOL = "run_set_circuit";
 
+    /** 值守收产物工具名。 */
+    public static final String RUN_COLLECT_TOOL = "run_collect";
+
     /** 检索等待上限，给 MCP 层 5 秒工具超时留余量。 */
     private static final long LOOKUP_TIMEOUT_MILLIS = 4000L;
 
@@ -235,6 +238,23 @@ public final class ToolCatalog {
                 "配一台 GT 机器的虚拟电路板槽：0 清空，1–24 设为对应编程电路。单方块写它自己的电路槽；多方块把所有输入总线与特殊仓统一设成同一号（控制器本身没有电路槽）。只碰 getCircuitSlot() 那一格，不扫描普通槽位、不碰真实物品——真实电路板是库存，用 run_move 搬。机器运行中会拒绝。失败即停，不回滚已经写好的槽；会覆盖旧电路且不返还旧编程电路。控制台队列是轮转的：run_clean 跨 tick 期间排队的 run_set_circuit 可能穿插，等 job 结束再改电路。",
                 schema(circuitProperties, java.util.Arrays.asList("console", "target", "circuit")),
                 false));
+        Map<String, Object> collectProperties = new LinkedHashMap<>();
+        collectProperties.put("console", property("string", "控制台令牌。可从控制台方块或绑定杖取得。", 64));
+        collectProperties.put("target", property("string", "被值守的 GT 机器绑定 id：单方块机器或已成形多方块控制器。", 64));
+        collectProperties.put("to", property("string", "可选目标：ae 或绑定容器 id。省略时先 ME 网络，再按绑定顺序找容器。机器永远不能作目标。", 64));
+        collectProperties.put(
+            "expect",
+            stringArray("可选的主产物名单：契约 id 数组，如 item:minecraft:iron_ingot:0 或 fluid:steam。只作告警用，不拦搬运。", 64));
+        collectProperties.put("maxRounds", boundedInteger("最多收几轮；一轮 = 成功搬运一笔。0 表示不限。", 0, 1_000_000));
+        collectProperties.put("idleTicks", boundedInteger("连续多少 tick 没动静算机器停了，默认 20（一秒）；小于等于 0 用缺省。", 0, 2_000));
+        collectProperties.put("channel", property("string", "收什么：item、fluid 或 all（默认 all）。", 8));
+        collectProperties.put("stepsLimit", boundedInteger("回执里最多列几条搬运步骤（默认 20，0 = 不列，上限 200）。", 0, 200));
+        result.add(
+            new ToolDefinition(
+                RUN_COLLECT_TOOL,
+                "值守收产物：机器还在跑就一直盯输出，有东西就搬到 ME 网络或绑定容器，直到机器停住。机器运行中也能调用，这是它和 run_clean 的分工。每步先读输出、搬空后才看机器状态，所以输出满导致的停不会被误判成故障。返回 {state, reason, rounds, collected, unexpected, machine, stepCount, steps}：collected 是按 id 汇总的已收清单，unexpected 是 expect 名单外的产物。超过两秒会回 running + 工单号，用 job_status 查进度与已收清单。数量只记账，不按数量结束。",
+                schema(collectProperties, java.util.Arrays.asList("console", "target")),
+                false));
         return result;
     }
 
@@ -309,6 +329,18 @@ public final class ToolCatalog {
                 return bridgeResult(
                     KernelClient
                         .setCircuit(requireString(arguments, "console"), requireString(arguments, "target"), circuit));
+            }
+            if (RUN_COLLECT_TOOL.equals(name)) {
+                return bridgeResult(
+                    KernelClient.collect(
+                        requireString(arguments, "console"),
+                        requireString(arguments, "target"),
+                        stringArgument(arguments, "to"),
+                        jsonArrayArgument(stringListArgument(arguments, "expect")),
+                        stringArgument(arguments, "channel"),
+                        integerArgument(arguments, "maxRounds", 0, 0, 1_000_000),
+                        integerArgument(arguments, "idleTicks", 0, 0, 2_000),
+                        integerArgument(arguments, "stepsLimit", 20, 0, 200)));
             }
             if (RUN_FIND_ITEMS_TOOL.equals(name)) {
                 return findItems(arguments);
@@ -576,6 +608,68 @@ public final class ToolCatalog {
         property.put("minimum", min);
         property.put("maximum", max);
         return property;
+    }
+
+    /**
+     * 构造字符串数组型参数描述。
+     *
+     * @param description 说明
+     * @param maxItems    最多几项
+     * @return 参数描述
+     */
+    private static Map<String, Object> stringArray(String description, int maxItems) {
+        Map<String, Object> property = new LinkedHashMap<>();
+        property.put("type", "array");
+        property.put("description", description);
+        property.put("maxItems", maxItems);
+        Map<String, Object> items = new LinkedHashMap<>();
+        items.put("type", "string");
+        property.put("items", items);
+        return property;
+    }
+
+    /**
+     * 取一个字符串数组参数。
+     *
+     * @param arguments 入参
+     * @param name      参数名
+     * @return 清单；缺省时为空清单
+     * @throws ToolExecutionException 不是字符串数组，或某一项为空
+     */
+    private static List<String> stringListArgument(Map<String, Object> arguments, String name)
+        throws ToolExecutionException {
+        Object value = arguments.get(name);
+        if (value == null) {
+            return Collections.emptyList();
+        }
+        if (!(value instanceof List<?>list)) {
+            throw new ToolExecutionException("bad_argument", name + " must be an array of strings.");
+        }
+        List<String> result = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof String text) || text.isEmpty()) {
+                throw new ToolExecutionException("bad_argument", name + " must be an array of strings.");
+            }
+            result.add(text);
+        }
+        return result;
+    }
+
+    /**
+     * 把字符串清单写成 JSON 数组文本；空清单给空串，表示不检查。
+     *
+     * @param values 清单
+     * @return JSON 数组文本或空串
+     */
+    private static String jsonArrayArgument(List<String> values) {
+        if (values.isEmpty()) {
+            return "";
+        }
+        JsonArray array = new JsonArray();
+        for (String value : values) {
+            array.add(new JsonPrimitive(value));
+        }
+        return array.toString();
     }
 
     /**

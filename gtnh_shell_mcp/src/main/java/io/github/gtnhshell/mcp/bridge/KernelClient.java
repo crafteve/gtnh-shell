@@ -60,6 +60,9 @@ public final class KernelClient {
     /** 配电路的方法名。 */
     private static final String METHOD_SET_CIRCUIT = "setCircuit";
 
+    /** 值守收产物的方法名。 */
+    private static final String METHOD_COLLECT = "collect";
+
     private static final Logger LOG = LogManager.getLogger("gtnh_shell_mcp");
 
     /** 列绑定表的方法。 */
@@ -91,6 +94,9 @@ public final class KernelClient {
 
     /** 配电路的方法。 */
     private static Method cachedSetCircuit;
+
+    /** 值守收产物的方法。 */
+    private static Method cachedCollect;
 
     /** 解析失败原因，只算一次。 */
     private static ToolExecutionException cachedFailure;
@@ -150,6 +156,34 @@ public final class KernelClient {
      */
     public static String setCircuit(String console, String target, int circuit) throws ToolExecutionException {
         return invoke(method(METHOD_SET_CIRCUIT), console, target, circuit);
+    }
+
+    /**
+     * 调内核值守收产物。
+     *
+     * @param console    控制台令牌
+     * @param target     目标机器绑定 id
+     * @param to         目标绑定 id 或 ae，可为 null
+     * @param expectJson expect 名单的 JSON 数组文本，可为 null
+     * @param channel    item / fluid / all，可为 null
+     * @param maxRounds  轮次上限，非正数表示不限
+     * @param idleTicks  空闲判定（tick），非正数用内核缺省
+     * @param stepsLimit 回执清单条数，负数用内核缺省
+     * @return 内核返回的 JSON 文本
+     * @throws ToolExecutionException 桥不可用或内核抛异常
+     */
+    public static String collect(String console, String target, String to, String expectJson, String channel,
+        int maxRounds, int idleTicks, int stepsLimit) throws ToolExecutionException {
+        return invoke(
+            method(METHOD_COLLECT),
+            console,
+            target,
+            to == null ? "" : to,
+            expectJson == null ? "" : expectJson,
+            channel == null ? "" : channel,
+            maxRounds,
+            idleTicks,
+            stepsLimit);
     }
 
     /**
@@ -360,6 +394,8 @@ public final class KernelClient {
             resolvedMethod = cachedClean;
         } else if (METHOD_SET_CIRCUIT.equals(name)) {
             resolvedMethod = cachedSetCircuit;
+        } else if (METHOD_COLLECT.equals(name)) {
+            resolvedMethod = cachedCollect;
         } else {
             resolvedMethod = null;
         }
@@ -426,6 +462,16 @@ public final class KernelClient {
                 long.class,
                 int.class);
             cachedSetCircuit = type.getMethod(METHOD_SET_CIRCUIT, String.class, String.class, int.class);
+            cachedCollect = type.getMethod(
+                METHOD_COLLECT,
+                String.class,
+                String.class,
+                String.class,
+                String.class,
+                String.class,
+                int.class,
+                int.class,
+                int.class);
             cachedFindItems = type.getMethod(
                 METHOD_FIND_ITEMS,
                 String.class,
