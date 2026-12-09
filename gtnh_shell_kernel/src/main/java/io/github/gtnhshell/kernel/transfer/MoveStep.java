@@ -59,9 +59,14 @@ public final class MoveStep {
         if (view == null) {
             return null;
         }
+        String wanted = request.itemId();
         for (EndpointView.Position position : view.positions()) {
             Content content = position.content();
             if (content == null) {
+                continue;
+            }
+            String id = content.itemId() != null ? content.itemId() : content.fluidId();
+            if (id == null || !id.equals(wanted)) {
                 continue;
             }
             String name = content.itemId() != null ? content.itemName() : content.fluidName();
