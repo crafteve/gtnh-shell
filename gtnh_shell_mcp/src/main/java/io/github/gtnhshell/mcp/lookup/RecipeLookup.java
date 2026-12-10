@@ -24,7 +24,7 @@ import io.github.gtnhshell.mcp.protocol.ToolExecutionException;
  * 配方与用途查询：按 NEI 的配方类型分组，机器折叠后分页返回。
  *
  * <p>
- * 没有锁定类型时返回每个类型的前几台机器与前几条配方（粗查）；
+ * 没有锁定类型时只返回类型清单（粗查，默认不预览配方）；
  * 锁定类型后返回该类型的全部机器与可翻页的配方（细查）。
  * </p>
  */
@@ -45,11 +45,8 @@ public final class RecipeLookup {
     /** 粗查每组预览配方上限。 */
     public static final int MAX_PER_GROUP = 10;
 
-    /** 粗查每组默认预览条数。 */
-    public static final int DEFAULT_PER_GROUP = 5;
-
-    /** 粗查每类预览的机器数。 */
-    private static final int PREVIEW_MACHINES = 2;
+    /** 粗查每组默认预览条数：0 表示不预览，只给类型清单。 */
+    public static final int DEFAULT_PER_GROUP = 0;
 
     /**
      * 有结构但对 AI 毫无价值的配方类型：铺量极大、信息密度极低。
@@ -103,7 +100,7 @@ public final class RecipeLookup {
                 rawTarget,
                 groups,
                 clamp(limitGroups, 1, MAX_GROUPS, DEFAULT_GROUPS),
-                clamp(limitPerGroup, 1, MAX_PER_GROUP, DEFAULT_PER_GROUP));
+                Math.min(Math.max(limitPerGroup, 0), MAX_PER_GROUP));
         } else {
             out = detail(rawTarget, groups, lockType, Math.max(0, offset), clamp(limit, 1, MAX_LIMIT, DEFAULT_LIMIT));
         }
@@ -213,12 +210,17 @@ public final class RecipeLookup {
     }
 
     /**
-     * 粗查：每个类型给机器预览与配方预览。
+     * 粗查：默认只给类型清单（类型、分类、配方数、机器数），不预览任何配方。
+     *
+     * <p>
+     * 摘要不是配方内容：没锁定类型时看得到「有哪几类配方、各类多少条」，
+     * 看不到配方本身，也就不能据此断言「造不出来」。要判断得锁定 type 翻页看全。
+     * </p>
      *
      * @param target        目标 id。
      * @param groups        分组。
      * @param limitGroups   最多类型数。
-     * @param limitPerGroup 每组预览条数。
+     * @param limitPerGroup 每组预览条数；0 表示不预览。
      * @return 结果。
      */
     private static Map<String, Object> summary(String target, Map<String, List<IRecipeHandler>> groups, int limitGroups,
@@ -228,17 +230,22 @@ public final class RecipeLookup {
             if (result.size() >= limitGroups) break;
             List<IRecipeHandler> handlers = entry.getValue();
             String type = entry.getKey();
-            List<Map<String, Object>> machines = foldMachines(type, handlers);
+            int recipeTotal = totalRecipes(handlers);
             Map<String, Object> group = new LinkedHashMap<>();
             group.put(
                 "category",
                 handlers.get(0)
                     .getRecipeName());
             group.put("type", type);
-            group.put("machines", machines.subList(0, Math.min(PREVIEW_MACHINES, machines.size())));
-            group.put("machineTotal", machines.size());
-            group.put("recipes", recipesOf(handlers, 0, limitPerGroup));
-            group.put("recipeTotal", totalRecipes(handlers));
+            group.put("recipeCount", recipeTotal);
+            group.put("machineCount", foldMachines(type, handlers).size());
+            if (limitPerGroup > 0) {
+                List<Map<String, Object>> previews = recipesOf(handlers, 0, limitPerGroup);
+                group.put("previews", previews);
+                group.put("previewsShown", previews.size());
+                group.put("recipeTotal", recipeTotal);
+                group.put("truncated", previews.size() < recipeTotal);
+            }
             result.add(group);
         }
         Map<String, Object> out = new LinkedHashMap<>();
@@ -288,6 +295,7 @@ public final class RecipeLookup {
         out.put("offset", from);
         int next = from + recipes.size();
         if (next < total) out.put("nextOffset", next);
+        out.put("truncated", next < total);
         return out;
     }
 

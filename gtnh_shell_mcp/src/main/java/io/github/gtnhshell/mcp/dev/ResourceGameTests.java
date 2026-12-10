@@ -147,14 +147,14 @@ public final class ResourceGameTests {
                 boolean sawBlastFurnace = false;
                 for (Object entry : groups) {
                     if (!(entry instanceof Map<?, ?>group)) continue;
+                    if (group.containsKey("recipes") || group.containsKey("machines")) {
+                        throw new AssertionError("summary must not preview recipes or machines");
+                    }
                     if ("crafting".equals(group.get("type"))) {
-                        List<?> machines = (List<?>) group.get("machines");
-                        if (machines == null || !machines.isEmpty()) {
-                            throw new AssertionError("crafting must not list machines");
-                        }
+                        assertEquals(0, group.get("machineCount"), "crafting machineCount");
                     }
                     if ("gt.recipe.blastfurnace".equals(group.get("type"))) {
-                        List<?> recipes = (List<?>) group.get("recipes");
+                        List<?> recipes = (List<?>) group.get("previews");
                         if (recipes == null || recipes.isEmpty()) {
                             throw new AssertionError("blast furnace should have preview recipes");
                         }
@@ -200,7 +200,7 @@ public final class ResourceGameTests {
                     if (!(entry instanceof Map<?, ?>group)) continue;
                     if (!"crafting".equals(group.get("type"))) continue;
                     sawCrafting = true;
-                    List<?> recipes = (List<?>) group.get("recipes");
+                    List<?> recipes = (List<?>) group.get("previews");
                     if (recipes == null || recipes.isEmpty()) {
                         throw new AssertionError("crafting usage should preview recipes");
                     }

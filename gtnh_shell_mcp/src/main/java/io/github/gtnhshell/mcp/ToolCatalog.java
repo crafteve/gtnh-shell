@@ -43,6 +43,20 @@ public final class ToolCatalog {
     /** 用途查询工具名。 */
     public static final String SEARCH_USAGES_TOOL = "search_usages";
 
+    /**
+     * 配方类工具共用的说明：讲清摘要与明细的分工，以及「判死」前必须看到什么。
+     *
+     * <p>
+     * 摘要只给类型清单，不给 type 时手上没有任何配方内容，此时下的「能不能造」结论没有依据。
+     * 判死必须锁定 type、翻页到 nextOffset 消失、确认 recipeTotal 全都看过；
+     * 一条配方只有每个输入都不可行才不通，所有配方都不通才算断；写「断」之前先搜同名变体。
+     * </p>
+     */
+    private static final String RECIPE_DESCRIPTION = "摘要模式只给类型清单（type、category、recipeCount、machineCount），"
+        + "锁定 type 之后才给配方内容。判定不可造的方式：锁定 type 并翻页到 nextOffset 消失，确认 recipeTotal 条配方都看过。"
+        + "判定一条配方不通的方式：它的每个输入都不可行。判定断供的方式：该物品的全部配方都不通，并且已经搜过同名变体"
+        + "（同一功能常有普通件、贴片件、晶圆直做等多条路线）。只读。";
+
     /** 列绑定表工具名。 */
     public static final String RUN_LIST_BINDINGS_TOOL = "run_list_bindings";
 
@@ -109,17 +123,18 @@ public final class ToolCatalog {
         recipeProperties.put("offset", boundedInteger("配方偏移，仅在给了 type 时使用。", 0, 1_000_000));
         recipeProperties.put("limit", boundedInteger("每页配方数，仅在给了 type 时使用（默认 20，上限 50）。", 1, RecipeLookup.MAX_LIMIT));
         recipeProperties.put("limitGroups", boundedInteger("摘要模式下列多少种配方类型（默认 30，上限 30）。", 1, RecipeLookup.MAX_GROUPS));
-        recipeProperties
-            .put("limitPerGroup", boundedInteger("摘要模式下每种类型预览几条配方（默认 5，上限 10）。", 1, RecipeLookup.MAX_PER_GROUP));
+        recipeProperties.put(
+            "limitPerGroup",
+            boundedInteger("摘要模式下每种类型预览几条配方（默认 0 = 不预览，只给类型清单；上限 10）。", 0, RecipeLookup.MAX_PER_GROUP));
         result.add(
             new ToolDefinition(
                 SEARCH_RECIPES_TOOL,
-                "查 NEI 合成配方（这个物品由什么做出来）。不给 type：每种配方类型一条，带预览机器与配方；给 type：完整机器列表加分页配方。只读。",
+                RECIPE_DESCRIPTION + "查 NEI 合成配方（这个物品由什么做出来）。",
                 schema(recipeProperties, Collections.singletonList("target"))));
         result.add(
             new ToolDefinition(
                 SEARCH_USAGES_TOOL,
-                "查 NEI 用途（这个物品用来做什么）。不给 type：每种配方类型一条，带预览机器与配方；给 type：完整机器列表加分页配方。只读。",
+                RECIPE_DESCRIPTION + "查 NEI 用途（这个物品用来做什么）。",
                 schema(recipeProperties, Collections.singletonList("target"))));
         Map<String, Object> consoleProperties = new LinkedHashMap<>();
         consoleProperties.put("console", property("string", "控制台令牌（UUID），右键工厂控制台方块可复制到剪贴板。", 64));

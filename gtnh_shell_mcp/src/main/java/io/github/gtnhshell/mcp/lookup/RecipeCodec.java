@@ -1,6 +1,7 @@
 package io.github.gtnhshell.mcp.lookup;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,7 @@ import codechicken.nei.recipe.StackInfo;
  *
  * <p>
  * 输出结构见 docs/草稿纸/02、docs/04 与讨论结论：in / out 两个列表，槽位带 id、数量、催化剂标记、
- * 多选候选（alts / altTotal）与概率，GT 配方额外带 eu、ticks、amp 与说明文字。
+ * 候选列表（any / anyTotal）与概率，GT 配方额外带 eu、ticks、amp 与说明文字。
  * 输入为什么必须走 NEI、输出为什么必须留 GT，见 fillGt 的说明。
  * </p>
  */
@@ -32,8 +33,8 @@ final class RecipeCodec {
     /** 概率满分。 */
     private static final int CHANCE_SCALE = 10_000;
 
-    /** alts 最多列出多少个候选（不含主选）。 */
-    private static final int MAX_ALTS = 16;
+    /** 一个槽位最多列出多少个候选。 */
+    private static final int MAX_CANDIDATES = 16;
 
     /** 工具类不实例化。 */
     private RecipeCodec() {}
@@ -91,7 +92,7 @@ final class RecipeCodec {
             for (int slot = 0; slot < gt.outputs.length; slot++) {
                 ItemStack stack = gt.outputs[slot];
                 if (stack == null || stack.getItem() == null) continue;
-                outputs.add(itemSlot(stack, chanceAt(gt.outputChances, slot), false));
+                outputs.add(itemSlot(Collections.singletonList(stack), chanceAt(gt.outputChances, slot), false));
             }
         }
         if (gt.fluidOutputs != null) {
@@ -154,66 +155,82 @@ final class RecipeCodec {
         }
         List<Integer> firstIndexes = SlotCandidates.firstOccurrences(keys);
         if (firstIndexes.isEmpty()) return null;
-        ItemStack primary = present.get(firstIndexes.get(0));
-        FluidStack fluid = StackInfo.isFluidDisplayItem(primary) ? StackInfo.getFluid(primary) : null;
+        List<ItemStack> accepted = new ArrayList<>(firstIndexes.size());
+        for (int index : firstIndexes) accepted.add(present.get(index));
+        ItemStack first = accepted.get(0);
+        FluidStack fluid = StackInfo.isFluidDisplayItem(first) ? StackInfo.getFluid(first) : null;
         if (fluid != null && fluid.getFluid() != null) return fluidSlot(fluid, positioned.getChance());
-        Map<String, Object> slot = itemSlot(primary, positioned.getChance(), primary.stackSize == 0);
-        if (firstIndexes.size() <= 1) return slot;
-        slot.put("altTotal", firstIndexes.size());
-        List<Map<String, Object>> alts = new ArrayList<>();
-        for (int cursor = 1; cursor < firstIndexes.size() && alts.size() < MAX_ALTS; cursor++) {
-            ItemStack stack = present.get(firstIndexes.get(cursor));
-            Map<String, Object> alt = new LinkedHashMap<>();
-            alt.put(
+        return itemSlot(accepted, positioned.getChance(), first.stackSize == 0);
+    }
+
+    /**
+     * 构造物品槽位。
+     *
+     * <p>
+     * 一个槽位就是「这一格接受下列任意一种」：候选之间没有优先级，也没有主次之分，
+     * 所以统一写成平级的 any 数组，单候选也是长度 1 的数组，不引入「单候选走 id、多候选走 any」的第二形状。
+     * </p>
+     *
+     * @param accepted 归并后的候选，第一个的顺序决定数量与催化剂判定。
+     * @param chance   概率。
+     * @param catalyst 是否为不消耗输入。
+     * @return 槽位。
+     */
+    private static Map<String, Object> itemSlot(List<ItemStack> accepted, int chance, boolean catalyst) {
+        Map<String, Object> slot = new LinkedHashMap<>();
+        slot.put("any", anyOf(accepted));
+        int size = accepted.get(0).stackSize;
+        if (size > 1) slot.put("n", size);
+        if (catalyst) slot.put("catalyst", true);
+        putChance(slot, chance);
+        if (accepted.size() > MAX_CANDIDATES) slot.put("anyTotal", accepted.size());
+        return slot;
+    }
+
+    /**
+     * 把候选写成 any 数组，最多列 MAX_CANDIDATES 个。
+     *
+     * @param accepted 归并后的候选。
+     * @return 候选条目列表。
+     */
+    private static List<Map<String, Object>> anyOf(List<ItemStack> accepted) {
+        List<Map<String, Object>> any = new ArrayList<>();
+        for (int index = 0; index < accepted.size() && index < MAX_CANDIDATES; index++) {
+            ItemStack stack = accepted.get(index);
+            Map<String, Object> candidate = new LinkedHashMap<>();
+            candidate.put(
                 "id",
                 LookupIds
                     .item(String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem())), stack.getItemDamage()));
-            alt.put("name", text(stack.getDisplayName()));
-            alts.add(alt);
+            candidate.put("name", text(stack.getDisplayName()));
+            any.add(candidate);
         }
-        slot.put("alts", alts);
-        return slot;
+        return any;
     }
 
     /**
-     * 构造物品条目。
-     *
-     * @param stack    物品栈。
-     * @param chance   概率。
-     * @param catalyst 是否为不消耗输入。
-     * @return 条目。
-     */
-    private static Map<String, Object> itemSlot(ItemStack stack, int chance, boolean catalyst) {
-        Map<String, Object> slot = new LinkedHashMap<>();
-        slot.put(
-            "id",
-            LookupIds.item(String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem())), stack.getItemDamage()));
-        slot.put("name", text(stack.getDisplayName()));
-        if (stack.stackSize > 1) slot.put("n", stack.stackSize);
-        if (catalyst) slot.put("catalyst", true);
-        putChance(slot, chance);
-        return slot;
-    }
-
-    /**
-     * 构造流体条目。
+     * 构造流体槽位，同样是长度 1 的 any 数组。
      *
      * @param fluid  流体栈。
      * @param chance 概率。
-     * @return 条目。
+     * @return 槽位。
      */
     private static Map<String, Object> fluidSlot(FluidStack fluid, int chance) {
         Map<String, Object> slot = new LinkedHashMap<>();
-        slot.put(
+        List<Map<String, Object>> any = new ArrayList<>(1);
+        Map<String, Object> candidate = new LinkedHashMap<>();
+        candidate.put(
             "id",
             LookupIds.fluid(
                 fluid.getFluid()
                     .getName()));
-        slot.put(
+        candidate.put(
             "name",
             text(
                 fluid.getFluid()
                     .getLocalizedName()));
+        any.add(candidate);
+        slot.put("any", any);
         slot.put("n", fluid.amount);
         putChance(slot, chance);
         return slot;
