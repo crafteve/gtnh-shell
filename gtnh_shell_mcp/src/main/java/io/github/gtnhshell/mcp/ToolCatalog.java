@@ -3,6 +3,7 @@ package io.github.gtnhshell.mcp;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
@@ -56,6 +57,15 @@ public final class ToolCatalog {
         + "锁定 type 之后才给配方内容。判定不可造的方式：锁定 type 并翻页到 nextOffset 消失，确认 recipeTotal 条配方都看过。"
         + "判定一条配方不通的方式：它的每个输入都不可行。判定断供的方式：该物品的全部配方都不通，并且已经搜过同名变体"
         + "（同一功能常有普通件、贴片件、晶圆直做等多条路线）。只读。";
+
+    /** 配方批量查询最多几个目标。 */
+    private static final int MAX_TARGETS = 16;
+
+    /** 库存批量查询最多几个查询词。 */
+    private static final int MAX_QUERIES = 32;
+
+    /** 内核一次最多接受多少个 id。 */
+    private static final int KERNEL_MAX_IDS = 200;
 
     /** 列绑定表工具名。 */
     public static final String RUN_LIST_BINDINGS_TOOL = "run_list_bindings";
@@ -119,6 +129,7 @@ public final class ToolCatalog {
                 schema(properties, Collections.singletonList("query"))));
         Map<String, Object> recipeProperties = new LinkedHashMap<>();
         recipeProperties.put("target", property("string", "search_items 给的契约 id：item:<注册名>:<meta> 或 fluid:<名字>。", 256));
+        recipeProperties.put("targets", stringArray("一次查多个目标的契约 id 数组，与 target 二选一，最多 16 个。", MAX_TARGETS));
         recipeProperties.put("type", property("string", "锁定上一次摘要返回的某个配方类型 id。", 256));
         recipeProperties.put("offset", boundedInteger("配方偏移，仅在给了 type 时使用。", 0, 1_000_000));
         recipeProperties.put("limit", boundedInteger("每页配方数，仅在给了 type 时使用（默认 20，上限 50）。", 1, RecipeLookup.MAX_LIMIT));
@@ -130,12 +141,12 @@ public final class ToolCatalog {
             new ToolDefinition(
                 SEARCH_RECIPES_TOOL,
                 RECIPE_DESCRIPTION + "查 NEI 合成配方（这个物品由什么做出来）。",
-                schema(recipeProperties, Collections.singletonList("target"))));
+                schema(recipeProperties, Collections.emptyList())));
         result.add(
             new ToolDefinition(
                 SEARCH_USAGES_TOOL,
                 RECIPE_DESCRIPTION + "查 NEI 用途（这个物品用来做什么）。",
-                schema(recipeProperties, Collections.singletonList("target"))));
+                schema(recipeProperties, Collections.emptyList())));
         Map<String, Object> consoleProperties = new LinkedHashMap<>();
         consoleProperties.put("console", property("string", "控制台令牌（UUID），右键工厂控制台方块可复制到剪贴板。", 64));
         result.add(
@@ -196,6 +207,7 @@ public final class ToolCatalog {
                 "string",
                 "NEI 搜索词（普通、通配符、r/正则/、@模组、$矿词、#tooltip）或契约 id（如 item:minecraft:iron_ingot:0）。先在本地转成 id，再到服务端统计。",
                 256));
+        findProperties.put("queries", stringArray("一次查多个 NEI 搜索词的数组，与 query 二选一，最多 32 个；结果合并成一张表。", MAX_QUERIES));
         findProperties.put("target", property("string", "all（默认）| bindings | ae | 绑定 id。", 64));
         findProperties.put("channel", property("string", "item | fluid | all，默认 all。", 8));
         findProperties.put("merge", property("boolean", "是否合并跨槽的同种物品，默认 true。", 0));
@@ -207,7 +219,7 @@ public final class ToolCatalog {
             new ToolDefinition(
                 RUN_FIND_ITEMS_TOOL,
                 "查物品在哪、有多少，覆盖全部绑定方块与 ME 网络。查询词在本地匹配（物品名、@模组、$矿词、r/正则/ 或契约 id），数量由服务端统计。返回 matched / found / returned 与逐物品来源计数。matched 是总命中数，库存只统计前 200 个 id；matched 很大时请缩小查询。这是「X 在哪」的默认工具。只读。",
-                schema(findProperties, java.util.Arrays.asList("console", "query"))));
+                schema(findProperties, Collections.singletonList("console"))));
         Map<String, Object> moveProperties = new LinkedHashMap<>();
         moveProperties.put("console", property("string", "搬运所用的控制台令牌（UUID）。", 64));
         moveProperties.put("from", property("string", "来源：run_list_bindings 给的绑定 id，或 ae 表示 ME 网络。", 64));
@@ -405,9 +417,16 @@ public final class ToolCatalog {
      */
     private static Map<String, Object> findRecipes(RecipeDirection direction, Map<String, Object> arguments)
         throws Exception {
-        Object rawTarget = arguments.get("target");
-        if (!(rawTarget instanceof String)) {
-            throw new ToolExecutionException("bad_target", "target must be a string.");
+        String target = stringArgument(arguments, "target");
+        List<String> targets = stringListArgument(arguments, "targets");
+        if (targets.size() > MAX_TARGETS) {
+            throw new ToolExecutionException("bad_argument", "targets must list at most " + MAX_TARGETS + " ids.");
+        }
+        if (target != null && !targets.isEmpty()) {
+            throw new ToolExecutionException("bad_argument", "give either target or targets, not both.");
+        }
+        if (target == null && targets.isEmpty()) {
+            throw new ToolExecutionException("bad_argument", "target or targets is required.");
         }
         String type = stringArgument(arguments, "type");
         int offset = integerArgument(arguments, "offset", 0, 0, 1_000_000);
@@ -417,12 +436,25 @@ public final class ToolCatalog {
             arguments,
             "limitPerGroup",
             RecipeLookup.DEFAULT_PER_GROUP,
-            1,
+            0,
             RecipeLookup.MAX_PER_GROUP);
+        List<String> terms = target == null ? targets : Collections.singletonList(target);
         try {
-            return LookupQueue.submit(
-                () -> RecipeLookup.find(direction, (String) rawTarget, type, offset, limit, groups, perGroup),
-                LOOKUP_TIMEOUT_MILLIS);
+            if (target != null) {
+                return LookupQueue.submit(
+                    () -> RecipeLookup.find(direction, target, type, offset, limit, groups, perGroup),
+                    LOOKUP_TIMEOUT_MILLIS);
+            }
+            List<Map<String, Object>> results = LookupQueue.submit(() -> {
+                List<Map<String, Object>> collected = new ArrayList<>(terms.size());
+                for (String term : terms) {
+                    collected.add(RecipeLookup.find(direction, term, type, offset, limit, groups, perGroup));
+                }
+                return collected;
+            }, LOOKUP_TIMEOUT_MILLIS);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("results", results);
+            return out;
         } catch (TimeoutException timeout) {
             throw new ToolExecutionException("timeout", "The lookup queue did not finish before the deadline.");
         }
@@ -441,7 +473,19 @@ public final class ToolCatalog {
      */
     private static Map<String, Object> findItems(Map<String, Object> arguments) throws ToolExecutionException {
         String console = requireString(arguments, "console");
-        String query = requireString(arguments, "query");
+        String query = stringArgument(arguments, "query");
+        List<String> queries = stringListArgument(arguments, "queries");
+        if (queries.size() > MAX_QUERIES) {
+            throw new ToolExecutionException("bad_argument", "queries must list at most " + MAX_QUERIES + " terms.");
+        }
+        if (query != null && !queries.isEmpty()) {
+            throw new ToolExecutionException("bad_argument", "give either query or queries, not both.");
+        }
+        if (query == null && queries.isEmpty()) {
+            throw new ToolExecutionException("bad_argument", "query or queries is required.");
+        }
+        boolean batch = query == null;
+        List<String> terms = batch ? queries : Collections.singletonList(query);
         String target = stringArgument(arguments, "target");
         String channel = stringArgument(arguments, "channel");
         boolean merge = booleanArgument(arguments, "merge", true);
@@ -449,9 +493,9 @@ public final class ToolCatalog {
         int offset = integerArgument(arguments, "offset", 0, 0, 1_000_000);
         int limit = integerArgument(arguments, "limit", 0, 0, 50);
         int sourceLimit = integerArgument(arguments, "sourceLimit", 0, 0, 50);
-        ItemLookup.Match matchedIds;
+        MatchSummary summary;
         try {
-            matchedIds = LookupQueue.submit(() -> ItemLookup.match(query, 200), LOOKUP_TIMEOUT_MILLIS);
+            summary = LookupQueue.submit(() -> matchAll(terms), LOOKUP_TIMEOUT_MILLIS);
         } catch (TimeoutException timeout) {
             throw new ToolExecutionException("timeout", "The lookup queue did not finish before the deadline.");
         } catch (ToolExecutionException expected) {
@@ -459,26 +503,31 @@ public final class ToolCatalog {
         } catch (Exception other) {
             throw new ToolExecutionException("lookup_failed", "The local item lookup failed.");
         }
-        List<String> ids = matchedIds.ids();
-        int total = matchedIds.total();
+        List<String> ids = summary.ids();
         if (ids.isEmpty()) {
             Map<String, Object> empty = new LinkedHashMap<>();
-            empty.put("query", query);
+            if (batch) {
+                empty.put("queries", terms);
+            } else {
+                empty.put("query", query);
+            }
             empty.put("matched", 0);
             empty.put("found", 0);
             empty.put("returned", 0);
             empty.put("items", Collections.emptyList());
+            if (batch) empty.put("matchedByQuery", summary.byQuery());
             return empty;
         }
+        int sent = Math.min(ids.size(), KERNEL_MAX_IDS);
         JsonArray array = new JsonArray();
-        for (String id : ids) {
-            array.add(new JsonPrimitive(id));
+        for (int index = 0; index < sent; index++) {
+            array.add(new JsonPrimitive(ids.get(index)));
         }
-        return bridgeResult(
+        Map<String, Object> result = bridgeResult(
             KernelClient.findItems(
                 console,
-                query,
-                total,
+                batch ? "" : query,
+                summary.matched(),
                 array.toString(),
                 target,
                 channel,
@@ -487,6 +536,49 @@ public final class ToolCatalog {
                 offset,
                 limit,
                 sourceLimit));
+        if (!batch) {
+            if (sent < ids.size()) result.put("idsTruncated", true);
+            return result;
+        }
+        Map<String, Object> shaped = new LinkedHashMap<>();
+        shaped.put("queries", terms);
+        for (Map.Entry<String, Object> entry : result.entrySet()) {
+            if ("query".equals(entry.getKey())) continue;
+            shaped.put(entry.getKey(), entry.getValue());
+        }
+        shaped.put("matchedByQuery", summary.byQuery());
+        if (sent < ids.size()) shaped.put("idsTruncated", true);
+        return shaped;
+    }
+
+    /**
+     * 批量匹配的汇总：合并去重后的 id 清单、每个查询词各自命中的 id、以及给内核的 matched。
+     *
+     * @param ids     合并去重后的 id
+     * @param byQuery 每个查询词命中的 id
+     * @param matched 单查询是 NEI 的命中总数，批量是合并去重后的 id 数
+     */
+    private record MatchSummary(List<String> ids, Map<String, List<String>> byQuery, int matched) {}
+
+    /**
+     * 逐个查询词跑本地匹配，合并 id 集合，只让内核统计一次。
+     *
+     * @param terms 查询词
+     * @return 汇总
+     * @throws ToolExecutionException 物品表未就绪或查询词非法
+     */
+    private static MatchSummary matchAll(List<String> terms) throws ToolExecutionException {
+        LinkedHashSet<String> merged = new LinkedHashSet<>();
+        Map<String, List<String>> byQuery = new LinkedHashMap<>();
+        int singleTotal = 0;
+        for (String term : terms) {
+            ItemLookup.Match match = ItemLookup.match(term, KERNEL_MAX_IDS);
+            byQuery.put(term, match.ids());
+            merged.addAll(match.ids());
+            singleTotal = match.total();
+        }
+        int matched = terms.size() == 1 ? singleTotal : merged.size();
+        return new MatchSummary(List.copyOf(merged), byQuery, matched);
     }
 
     /**

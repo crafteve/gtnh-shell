@@ -11,6 +11,7 @@
 
 ## mcp
 
+- [2026-12-10 18:32] 批量查询：run_find_items 支持 `queries`（最多 32 个，合并成一张表并给 matchedByQuery）；search_recipes / search_usages 支持 `targets`（最多 16 个，返回 results[]）。
 - [2026-12-10 18:29] 配方槽位改为平级候选 `any` / `anyTotal`（单候选也是长度 1 的数组，取消 id/name/alts/altTotal）；摘要模式默认只给类型清单，预览改名为 `previews` 并带 `truncated`；明细模式补 `truncated`。
 - [2026-12-10 17:08] 配方槽位改读 NEI `PositionedStack.items`：透出多选候选（`alts` / `altTotal`，按 id:meta 归并、上限 16），催化剂按 `stackSize == 0` 判定；GT 路输入同样走 NEI，输出仍读 GT 原始配方。
 - [2026-12-10 11:40] run_collect 去掉 maxRounds 参数，与内核口径同步。
