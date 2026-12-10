@@ -131,14 +131,22 @@ public final class ItemLookup {
     /**
      * 执行一次检索。
      *
-     * @param rawQuery 搜索词。
+     * <p>
+     * 以 {@code item:} 或 {@code fluid:} 开头时按精确 id 直通，与 {@link #match(String, int)} 的语义一致，
+     * 这样 {@code search_items} 与 {@code run_find_items} 对同一个契约 id 的识别不会分叉。
+     * </p>
+     *
+     * @param rawQuery 搜索词或契约 id。
      * @param offset   起始下标。
      * @param limit    返回条数上限。
      * @return 分页结果。
-     * @throws ToolExecutionException 物品表未就绪或查询词非法。
+     * @throws ToolExecutionException 物品表未就绪、查询词非法或契约 id 无法解析。
      */
     public static Map<String, Object> find(String rawQuery, int offset, int limit) throws ToolExecutionException {
         LookupRequest request = LookupRequest.parse(rawQuery, offset, limit);
+        if (request.query.startsWith("item:") || request.query.startsWith("fluid:")) {
+            return describeSingle(TargetResolver.resolve(request.query), request);
+        }
         if (!ItemList.loadFinished) {
             throw new ToolExecutionException("not_ready", "The item list is still loading; retry shortly.");
         }
@@ -169,6 +177,27 @@ public final class ItemLookup {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("query", request.query);
         result.put("total", unique.size());
+        result.put("offset", paging.from);
+        result.put("limit", request.limit);
+        if (paging.nextOffset != null) result.put("nextOffset", paging.nextOffset);
+        result.put("items", items);
+        return result;
+    }
+
+    /**
+     * 把契约 id 直通解析出的单个物品包成与普通检索一致的分页结果。
+     *
+     * @param stack   已解析的物品栈。
+     * @param request 规范化请求。
+     * @return 分页结果，total 恒为 1。
+     */
+    private static Map<String, Object> describeSingle(ItemStack stack, LookupRequest request) {
+        Paging paging = Paging.of(1, request.offset, request.limit);
+        List<Map<String, Object>> items = new ArrayList<>(paging.size());
+        if (paging.size() > 0) items.add(StackCodec.describe(stack));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("query", request.query);
+        result.put("total", 1);
         result.put("offset", paging.from);
         result.put("limit", request.limit);
         if (paging.nextOffset != null) result.put("nextOffset", paging.nextOffset);

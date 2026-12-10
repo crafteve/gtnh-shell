@@ -10,6 +10,9 @@ import java.util.concurrent.TimeoutException;
 
 import net.minecraft.util.StatCollector;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonPrimitive;
 
@@ -32,6 +35,9 @@ import io.github.gtnhshell.mcp.protocol.ToolExecutor;
  */
 public final class ToolCatalog {
 
+    /** 日志。 */
+    private static final Logger LOG = LogManager.getLogger("gtnh_shell_mcp");
+
     /** 连通性自检工具名。 */
     public static final String HELLO_TOOL = "hello";
 
@@ -49,14 +55,20 @@ public final class ToolCatalog {
      *
      * <p>
      * 摘要只给类型清单，不给 type 时手上没有任何配方内容，此时下的「能不能造」结论没有依据。
-     * 判死必须锁定 type、翻页到 nextOffset 消失、确认 recipeTotal 全都看过；
+     * 判死必须锁定 type、翻页到 nextOffset 消失、确认 recipesTruncated 为 false；
      * 一条配方只有每个输入都不可行才不通，所有配方都不通才算断；写「断」之前先搜同名变体。
+     * 机器与槽位候选也要讲清：machines 只是配方允许的类型，any 候选只表示配方接受、不代表库存。
      * </p>
      */
-    private static final String RECIPE_DESCRIPTION = "摘要模式只给类型清单（type、category、recipeCount、machineCount），"
-        + "锁定 type 之后才给配方内容。判定不可造的方式：锁定 type 并翻页到 nextOffset 消失，确认 recipeTotal 条配方都看过。"
-        + "判定一条配方不通的方式：它的每个输入都不可行。判定断供的方式：该物品的全部配方都不通，并且已经搜过同名变体"
-        + "（同一功能常有普通件、贴片件、晶圆直做等多条路线）。只读。";
+    private static final String RECIPE_DESCRIPTION = "摘要模式只给类型清单（type、category、recipeTotal、machineTotal），不给配方内容。"
+        + "要看配方必须锁定 type 并翻页，直到 nextOffset 消失、recipesTruncated 为 false。"
+        + "摘要不带 type 时只能说「有哪些类型、各多少条」，不能据此说「造不出来」。"
+        + "判一条配方不通：它的每个输入都不可行；catalyst 槽不消耗，但机器上仍需该物品存在。"
+        + "判断断供：该物品全部配方都不通，并且已搜过同名变体——先 search_items 搜中文名，再按「普通件、贴片件、晶圆直做」等路线筛出同功能件，逐个查配方。"
+        + "machines 是这条配方允许的机器类型，不代表世界里已绑定；实际可用机器用 run_list_bindings + run_probe 确认，未绑定视为不可用。"
+        + "槽位 any 数组里任意一个候选都能满足这一格，候选无主次；any 最多 16 个，anyTotal 是截断前总数，顺序为 NEI 首次出现顺序；同一槽的候选视为同数量、同性质。"
+        + "any 里的候选只表示「配方接受它」，不代表你手上或网络里有。"
+        + "批量 targets 时每个目标各自处理，返回 {results: [...]}，与单目标同形状；单个目标失败只让该项带 error。只读。";
 
     /** 配方批量查询最多几个目标。 */
     private static final int MAX_TARGETS = 16;
@@ -125,27 +137,33 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 SEARCH_ITEMS_TOOL,
-                "搜索 NEI 已加载的物品与流体。返回契约 id（item:<注册名>:<meta> 或 fluid:<名字>），可喂给配方查询。只读，分页。",
+                "搜索 NEI 已加载的物品与流体。返回契约 id（item:<注册名>:<meta> 或 fluid:<名字>），可喂给配方查询。也可直接传契约 id 做精确匹配；批量核对多个原料请用 run_find_items 的 queries（最多 32 个）。只读，分页。",
                 schema(properties, Collections.singletonList("query"))));
         Map<String, Object> recipeProperties = new LinkedHashMap<>();
-        recipeProperties.put("target", property("string", "search_items 给的契约 id：item:<注册名>:<meta> 或 fluid:<名字>。", 256));
-        recipeProperties.put("targets", stringArray("一次查多个目标的契约 id 数组，与 target 二选一，最多 16 个。", MAX_TARGETS));
+        recipeProperties.put("target", property("string", "契约 id；优先传 search_items 返回的 id，不要重打名字", 256));
+        recipeProperties
+            .put("targets", stringArray("一次查多个目标的契约 id 数组，与 target 二选一，最多 16 个；批量核对多个候选原料比逐个查快", MAX_TARGETS));
         recipeProperties.put("type", property("string", "锁定上一次摘要返回的某个配方类型 id。", 256));
         recipeProperties.put("offset", boundedInteger("配方偏移，仅在给了 type 时使用。", 0, 1_000_000));
         recipeProperties.put("limit", boundedInteger("每页配方数，仅在给了 type 时使用（默认 20，上限 50）。", 1, RecipeLookup.MAX_LIMIT));
-        recipeProperties.put("limitGroups", boundedInteger("摘要模式下列多少种配方类型（默认 30，上限 30）。", 1, RecipeLookup.MAX_GROUPS));
+        recipeProperties.put(
+            "limitGroups",
+            boundedInteger(
+                "摘要模式下列多少种配方类型，默认 30、上限 30；超过时看 groupTotal 与 groupsTruncated，必要时拆细查询",
+                1,
+                RecipeLookup.MAX_GROUPS));
         recipeProperties.put(
             "limitPerGroup",
-            boundedInteger("摘要模式下每种类型预览几条配方（默认 0 = 不预览，只给类型清单；上限 10）。", 0, RecipeLookup.MAX_PER_GROUP));
+            boundedInteger("摘要模式下每种类型预览几条配方，默认 0 = 不预览，只给类型清单；预览不是全部，判死必须锁 type 翻页看全", 0, RecipeLookup.MAX_PER_GROUP));
         result.add(
             new ToolDefinition(
                 SEARCH_RECIPES_TOOL,
-                RECIPE_DESCRIPTION + "查 NEI 合成配方（这个物品由什么做出来）。",
+                "查 NEI 合成配方（这个物品由什么做出来）。" + RECIPE_DESCRIPTION,
                 schema(recipeProperties, Collections.emptyList())));
         result.add(
             new ToolDefinition(
                 SEARCH_USAGES_TOOL,
-                RECIPE_DESCRIPTION + "查 NEI 用途（这个物品用来做什么）。",
+                "查 NEI 用途（这个物品用来做什么）。" + RECIPE_DESCRIPTION,
                 schema(recipeProperties, Collections.emptyList())));
         Map<String, Object> consoleProperties = new LinkedHashMap<>();
         consoleProperties.put("console", property("string", "控制台令牌（UUID），右键工厂控制台方块可复制到剪贴板。", 64));
@@ -183,7 +201,7 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_PROBE_TOOL,
-                "探测一个方块：结构（槽位角色、上限、流体罐）、内容、机器配置与运行状态（阶段、进度、当前配方、检查结果、停机原因）。只读。coverage 字段表示了解程度：gt_multiblock | gt_single | inventory | unknown。",
+                "探测一个方块：结构（槽位角色、上限、流体罐）、内容、机器配置与运行状态（阶段、进度、当前配方、检查结果、停机原因）。只读。coverage 字段表示了解程度：gt_multiblock | gt_single | inventory | unknown。没有批量版本；先 run_list_bindings 看全，再对关键机器逐个 probe，depth=summary 只回种类与总数，最省体积。",
                 schema(probeProperties, Collections.singletonList("console"))));
         Map<String, Object> listProperties = new LinkedHashMap<>();
         listProperties.put("console", property("string", "库存读取所用的控制台令牌（UUID）。", 64));
@@ -197,7 +215,7 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_LIST_ITEMS_TOOL,
-                "浏览库存。target=all|bindings 每个来源一行（只给种类与总数）；target=ae 或绑定 id 给出该来源的物品与流体，分页。用来看大概；找具体物品请用 run_find_items。只读。",
+                "浏览库存。target=all|bindings 每个来源一行（只给种类与总数）；target=ae 或绑定 id 给出该来源的物品与流体，分页。用来看大概；找具体物品请用 run_find_items。想一次看多个来源里同一样东西，用 run_find_items 的 queries。只读。",
                 schema(listProperties, Collections.singletonList("console"))));
         Map<String, Object> findProperties = new LinkedHashMap<>();
         findProperties.put("console", property("string", "检索所用的控制台令牌（UUID）。", 64));
@@ -205,9 +223,13 @@ public final class ToolCatalog {
             "query",
             property(
                 "string",
-                "NEI 搜索词（普通、通配符、r/正则/、@模组、$矿词、#tooltip）或契约 id（如 item:minecraft:iron_ingot:0）。先在本地转成 id，再到服务端统计。",
+                "NEI 搜索词（普通、通配符、r/正则/、@模组、$矿词、#tooltip）或契约 id（如 item:minecraft:iron_ingot:0）。先在本地转成 id，再到服务端统计。可直接传契约 id 精确匹配，推荐。",
                 256));
-        findProperties.put("queries", stringArray("一次查多个 NEI 搜索词的数组，与 query 二选一，最多 32 个；结果合并成一张表。", MAX_QUERIES));
+        findProperties.put(
+            "queries",
+            stringArray(
+                "一次查多个搜索词或契约 id 的数组，与 query 二选一，最多 32 个；结果合并成一张表。matched 是合并去重后的 id 数（不等于各项之和），matchedByQuery 是每个词各自命中的 id，offset/limit 作用于合并表。",
+                MAX_QUERIES));
         findProperties.put("target", property("string", "all（默认）| bindings | ae | 绑定 id。", 64));
         findProperties.put("channel", property("string", "item | fluid | all，默认 all。", 8));
         findProperties.put("merge", property("boolean", "是否合并跨槽的同种物品，默认 true。", 0));
@@ -218,7 +240,7 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_FIND_ITEMS_TOOL,
-                "查物品在哪、有多少，覆盖全部绑定方块与 ME 网络。查询词在本地匹配（物品名、@模组、$矿词、r/正则/ 或契约 id），数量由服务端统计。返回 matched / found / returned 与逐物品来源计数。matched 是总命中数，库存只统计前 200 个 id；matched 很大时请缩小查询。这是「X 在哪」的默认工具。只读。",
+                "查物品在哪、有多少，覆盖全部绑定方块与 ME 网络。批量核对多个原料用 queries（最多 32 个），一次查完，不要一个个查。建议直接传契约 id（item:… / fluid:…）做精确匹配，传名字会模糊命中多个同名变体；名字匹配可用 @模组、$矿词、r/正则/。返回 matched / found / returned 与逐物品来源计数，matched 很大时请缩小查询。这是「X 在哪」的默认工具。只读。",
                 schema(findProperties, Collections.singletonList("console"))));
         Map<String, Object> moveProperties = new LinkedHashMap<>();
         moveProperties.put("console", property("string", "搬运所用的控制台令牌（UUID）。", 64));
@@ -440,15 +462,10 @@ public final class ToolCatalog {
             RecipeLookup.MAX_PER_GROUP);
         List<String> terms = target == null ? targets : Collections.singletonList(target);
         try {
-            if (target != null) {
-                return LookupQueue.submit(
-                    () -> RecipeLookup.find(direction, target, type, offset, limit, groups, perGroup),
-                    LOOKUP_TIMEOUT_MILLIS);
-            }
             List<Map<String, Object>> results = LookupQueue.submit(() -> {
                 List<Map<String, Object>> collected = new ArrayList<>(terms.size());
                 for (String term : terms) {
-                    collected.add(RecipeLookup.find(direction, term, type, offset, limit, groups, perGroup));
+                    collected.add(lookupOne(direction, term, type, offset, limit, groups, perGroup));
                 }
                 return collected;
             }, LOOKUP_TIMEOUT_MILLIS);
@@ -458,6 +475,53 @@ public final class ToolCatalog {
         } catch (TimeoutException timeout) {
             throw new ToolExecutionException("timeout", "The lookup queue did not finish before the deadline.");
         }
+    }
+
+    /**
+     * 查一个目标，失败也只把这一项变成错误条目。
+     *
+     * <p>
+     * 批量查询里单个目标非法不应拖垮整批：好的照常返回，坏的只带 error。单目标与批量走同一条路径，
+     * 因此两种调用的返回形状完全一致。
+     * </p>
+     *
+     * @param direction 查询方向。
+     * @param term      目标契约 id。
+     * @param type      锁定的配方类型。
+     * @param offset    配方偏移。
+     * @param limit     每页条数。
+     * @param groups    摘要类型上限。
+     * @param perGroup  每组预览条数。
+     * @return 单个目标的结果或错误条目。
+     */
+    private static Map<String, Object> lookupOne(RecipeDirection direction, String term, String type, int offset,
+        int limit, int groups, int perGroup) {
+        try {
+            return RecipeLookup.find(direction, term, type, offset, limit, groups, perGroup);
+        } catch (ToolExecutionException expected) {
+            return recipeError(term, expected.getCode(), expected.getMessage());
+        } catch (RuntimeException failure) {
+            LOG.warn("配方查询失败：{}", term, failure);
+            return recipeError(term, "lookup_failed", "The recipe lookup failed.");
+        }
+    }
+
+    /**
+     * 生成批量查询里的单项错误条目。
+     *
+     * @param target  目标契约 id。
+     * @param code    错误码。
+     * @param message 错误说明。
+     * @return 带 target 与 error 的结果条目。
+     */
+    private static Map<String, Object> recipeError(String target, String code, String message) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("code", code);
+        error.put("message", message);
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("target", target);
+        item.put("error", error);
+        return item;
     }
 
     /**

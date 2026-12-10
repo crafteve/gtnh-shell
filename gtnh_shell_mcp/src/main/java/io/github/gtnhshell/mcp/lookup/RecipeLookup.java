@@ -88,7 +88,9 @@ public final class RecipeLookup {
         if (handlers.isEmpty()) {
             Map<String, Object> empty = new LinkedHashMap<>();
             empty.put("target", rawTarget);
+            empty.put("groupTotal", 0);
             empty.put("groups", new ArrayList<>());
+            empty.put("groupsTruncated", false);
             return empty;
         }
         int[] skipped = new int[1];
@@ -237,21 +239,21 @@ public final class RecipeLookup {
                 handlers.get(0)
                     .getRecipeName());
             group.put("type", type);
-            group.put("recipeCount", recipeTotal);
-            group.put("machineCount", foldMachines(type, handlers).size());
+            group.put("recipeTotal", recipeTotal);
+            group.put("machineTotal", foldMachines(type, handlers).size());
             if (limitPerGroup > 0) {
                 List<Map<String, Object>> previews = recipesOf(handlers, 0, limitPerGroup);
                 group.put("previews", previews);
                 group.put("previewsShown", previews.size());
-                group.put("recipeTotal", recipeTotal);
-                group.put("truncated", previews.size() < recipeTotal);
+                group.put("previewsTruncated", previews.size() < recipeTotal);
             }
             result.add(group);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("target", target);
+        out.put("groupTotal", groups.size());
         out.put("groups", result);
-        out.put("truncated", groups.size() > limitGroups);
+        out.put("groupsTruncated", groups.size() > limitGroups);
         return out;
     }
 
@@ -277,6 +279,7 @@ public final class RecipeLookup {
             out.put("recipes", new ArrayList<>());
             out.put("recipeTotal", 0);
             out.put("offset", offset);
+            out.put("recipesTruncated", false);
             return out;
         }
         List<Map<String, Object>> machines = foldMachines(type, handlers);
@@ -295,7 +298,7 @@ public final class RecipeLookup {
         out.put("offset", from);
         int next = from + recipes.size();
         if (next < total) out.put("nextOffset", next);
-        out.put("truncated", next < total);
+        out.put("recipesTruncated", next < total);
         return out;
     }
 

@@ -112,6 +112,12 @@ public final class ResourceGameTests {
                 assertEquals(1, result.get("total"), "total");
             });
             total++;
+            passed += check("contract_id_direct", () -> {
+                Map<String, Object> result = ItemLookup.find("item:minecraft:iron_ingot:0", 0, 5);
+                assertEquals(1, result.get("total"), "total");
+                assertHasId(result, "item:minecraft:iron_ingot:0");
+            });
+            total++;
             passed += check("mod_gregtech", () -> {
                 Map<String, Object> result = ItemLookup.find("@gregtech", 0, 3);
                 assertAtLeast(1000, result.get("total"), "total");
@@ -144,6 +150,8 @@ public final class ResourceGameTests {
                     .find(RecipeDirection.RECIPES, "item:minecraft:iron_ingot:0", null, 0, 20, 12, 5);
                 List<?> groups = (List<?>) result.get("groups");
                 assertEquals(12, groups.size(), "groups");
+                assertEquals(12, result.get("groupTotal"), "groupTotal");
+                assertEquals(false, result.get("groupsTruncated"), "groupsTruncated");
                 boolean sawBlastFurnace = false;
                 for (Object entry : groups) {
                     if (!(entry instanceof Map<?, ?>group)) continue;
@@ -151,7 +159,7 @@ public final class ResourceGameTests {
                         throw new AssertionError("summary must not preview recipes or machines");
                     }
                     if ("crafting".equals(group.get("type"))) {
-                        assertEquals(0, group.get("machineCount"), "crafting machineCount");
+                        assertEquals(0, group.get("machineTotal"), "crafting machineTotal");
                     }
                     if ("gt.recipe.blastfurnace".equals(group.get("type"))) {
                         List<?> recipes = (List<?>) group.get("previews");
@@ -188,6 +196,9 @@ public final class ResourceGameTests {
                 }
                 if (!folded) throw new AssertionError("folded alloy smelter missing: " + machines);
                 assertAtLeast(1, result.get("recipeTotal"), "recipeTotal");
+                if (!result.containsKey("recipesTruncated")) {
+                    throw new AssertionError("recipesTruncated missing");
+                }
             });
             total++;
             passed += check("usage_summary_iron", () -> {
