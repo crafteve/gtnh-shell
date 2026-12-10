@@ -26,6 +26,8 @@
   跳过构建，只换已有 jar 再起（改配置或重跑时用）。
 .PARAMETER Case
   跑游戏内断言（ResourceGameTests）。
+.PARAMETER SlotProbe
+  跑通配槽位探针（SlotAliasProbe，日志搜 [wc]），采 NEI/GT 双层槽位数据。
 
 .EXAMPLE
   .\tool\test-pack.ps1 -Case -World packtest
@@ -40,6 +42,7 @@ param(
   [switch]$SkipBuild,
   [switch]$Case,
   [switch]$Probe,
+  [switch]$SlotProbe,
   [switch]$NoInject
 )
 
@@ -145,6 +148,7 @@ $jvmArgs = New-Object System.Collections.Generic.List[string]
 $tpl.JvmArgs | ForEach-Object { $jvmArgs.Add($_) }
 if ($Case) { $jvmArgs.Add('-Dgtnhshell.gametest=1') }
 if ($Probe) { $jvmArgs.Add('-Dgtnhshell.specialProbe=1') }
+if ($SlotProbe) { $jvmArgs.Add('-Dgtnhshell.slotProbe=1') }
 if ($World) { $jvmArgs.Add(('-Dgtnhshell.testWorld=' + $World)) }
 
 $gameArgs = @(

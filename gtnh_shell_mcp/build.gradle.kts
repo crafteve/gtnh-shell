@@ -13,5 +13,6 @@ tasks.withType<JavaExec>().configureEach {
         providers.gradleProperty("testProbe").orNull?.let { systemProperty("gtnhshell.queryProbe", it) }
         providers.gradleProperty("testCase").orNull?.let { systemProperty("gtnhshell.gametest", it) }
         providers.gradleProperty("testCatalyst").orNull?.let { systemProperty("gtnhshell.catalystProbe", it) }
+        providers.gradleProperty("testSlotProbe").orNull?.let { systemProperty("gtnhshell.slotProbe", it) }
     }
 }
