@@ -12,7 +12,7 @@ import io.github.gtnhshell.kernel.probe.MachinePhase;
  */
 class CollectPlannerTest {
 
-    private static final CollectLimits LIMITS = CollectLimits.of(0, 20, 20);
+    private static final CollectLimits LIMITS = CollectLimits.of(20, 20);
 
     @Test
     void collectsWhileOutputHasContentAndResetsIdle() {
@@ -117,27 +117,6 @@ class CollectPlannerTest {
     }
 
     @Test
-    void maxRoundsReachedEndsBeforeMoving() {
-        Scene scene = new Scene();
-        scene.outputEmpty = false;
-        scene.rounds = 2;
-        CollectPlanner.Decision decision = CollectPlanner.decide(scene.view(), CollectLimits.of(2, 20, 20));
-        assertEquals(CollectPlanner.Action.END_DONE, decision.action());
-        assertEquals(CollectReason.MAX_ROUNDS, decision.reason());
-    }
-
-    @Test
-    void maxRoundsNotReachedKeepsMoving() {
-        Scene scene = new Scene();
-        scene.outputEmpty = false;
-        scene.rounds = 1;
-        assertEquals(
-            CollectPlanner.Action.COLLECT,
-            CollectPlanner.decide(scene.view(), CollectLimits.of(2, 20, 20))
-                .action());
-    }
-
-    @Test
     void zeroExpectHitFailsImmediately() {
         Scene scene = new Scene();
         scene.expectActive = true;
@@ -177,7 +156,6 @@ class CollectPlannerTest {
         private String check;
         private int progressNow;
         private int progressTotal;
-        private int rounds;
         private int idleTicks;
         private long idleTickStamp;
         private int expectHit;
@@ -192,7 +170,6 @@ class CollectPlannerTest {
                 check,
                 progressNow,
                 progressTotal,
-                rounds,
                 idleTicks,
                 idleTickStamp,
                 expectHit,

@@ -166,14 +166,13 @@ public final class KernelClient {
      * @param to         目标绑定 id 或 ae，可为 null
      * @param expectJson expect 名单的 JSON 数组文本，可为 null
      * @param channel    item / fluid / all，可为 null
-     * @param maxRounds  轮次上限，非正数表示不限
      * @param idleTicks  空闲判定（tick），非正数用内核缺省
      * @param stepsLimit 回执清单条数，负数用内核缺省
      * @return 内核返回的 JSON 文本
      * @throws ToolExecutionException 桥不可用或内核抛异常
      */
     public static String collect(String console, String target, String to, String expectJson, String channel,
-        int maxRounds, int idleTicks, int stepsLimit) throws ToolExecutionException {
+        int idleTicks, int stepsLimit) throws ToolExecutionException {
         return invoke(
             method(METHOD_COLLECT),
             console,
@@ -181,7 +180,6 @@ public final class KernelClient {
             to == null ? "" : to,
             expectJson == null ? "" : expectJson,
             channel == null ? "" : channel,
-            maxRounds,
             idleTicks,
             stepsLimit);
     }
@@ -469,7 +467,6 @@ public final class KernelClient {
                 String.class,
                 String.class,
                 String.class,
-                int.class,
                 int.class,
                 int.class);
             cachedFindItems = type.getMethod(

@@ -109,6 +109,48 @@ public final class CollectTally {
     }
 
     /**
+     * 把一批内容按 id 汇总成账目行，不参与 expect 计数。
+     *
+     * <p>
+     * 只给回执的输入快照用：那边没有「做没做对」的语义，只需要「还剩什么、各多少」。
+     * 顺序按首次出现，跨槽同 id 相加。
+     *
+     * @param contents 内容，可为 null 项
+     * @return 账目行
+     */
+    public static List<Row> rowsOf(List<Content> contents) {
+        Map<String, Row> rows = new LinkedHashMap<>();
+        if (contents == null) {
+            return List.of();
+        }
+        for (Content content : contents) {
+            if (content == null) {
+                continue;
+            }
+            boolean fluid = content.fluidId() != null;
+            String id = fluid ? content.fluidId() : content.itemId();
+            if (id == null) {
+                continue;
+            }
+            long count = fluid ? content.amount() : content.count();
+            if (count <= 0L) {
+                continue;
+            }
+            String kind = fluid ? "fluid" : "item";
+            String key = kind + "|" + id;
+            Row previous = rows.get(key);
+            rows.put(
+                key,
+                new Row(
+                    kind,
+                    id,
+                    fluid ? content.fluidName() : content.itemName(),
+                    previous == null ? count : previous.count() + count));
+        }
+        return List.copyOf(rows.values());
+    }
+
+    /**
      * 已收清单。
      *
      * @return 不可变清单，按首次出现顺序

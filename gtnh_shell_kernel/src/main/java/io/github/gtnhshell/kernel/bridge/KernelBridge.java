@@ -257,13 +257,12 @@ public final class KernelBridge {
      * @param to         目标绑定 id 或 ae；空串表示按缺省规则选
      * @param expectJson expect 名单的 JSON 数组文本，如 ["item:minecraft:iron_ingot:0"]；空串表示不检查
      * @param channel    item / fluid / all；空串表示 all
-     * @param maxRounds  轮次上限（每成功搬一笔算一轮），小于等于 0 表示不限
      * @param idleTicks  空闲判定（tick），小于等于 0 用内核缺省
      * @param stepsLimit 回执清单条数，负数用内核缺省
      * @return 结果 JSON
      */
     public static String collect(String console, String target, String to, String expectJson, String channel,
-        int maxRounds, int idleTicks, int stepsLimit) {
+        int idleTicks, int stepsLimit) {
         JsonObject args = new JsonObject();
         args.addProperty("console", console);
         args.addProperty("target", target);
@@ -283,9 +282,6 @@ public final class KernelBridge {
                 // 名单在桥侧就已经不是数组了：不必惊动服务端，直接按参数错误回。
                 return ResultJson.failure("bad_argument");
             }
-        }
-        if (maxRounds > 0) {
-            args.addProperty("maxRounds", maxRounds);
         }
         if (idleTicks > 0) {
             args.addProperty("idleTicks", idleTicks);

@@ -19,11 +19,11 @@ import io.github.gtnhshell.kernel.transfer.CollectLimits;
 import io.github.gtnhshell.kernel.transfer.CollectPlanner;
 import io.github.gtnhshell.kernel.transfer.CollectReason;
 import io.github.gtnhshell.kernel.transfer.CollectTally;
+import io.github.gtnhshell.kernel.transfer.MachineContents;
 import io.github.gtnhshell.kernel.transfer.MachineTarget;
 import io.github.gtnhshell.kernel.transfer.MoveRequest;
 import io.github.gtnhshell.kernel.transfer.MoveStep;
 import io.github.gtnhshell.kernel.transfer.MoveStepResult;
-import io.github.gtnhshell.kernel.transfer.OutputReader;
 import io.github.gtnhshell.kernel.transfer.StepRow;
 import io.github.gtnhshell.kernel.transfer.TargetPicker;
 
@@ -69,7 +69,7 @@ public final class CollectOperator extends BaseOperator {
     private boolean finished;
 
     /** 限额。 */
-    private CollectLimits limits = CollectLimits.of(0, 0, -1);
+    private CollectLimits limits = CollectLimits.of(0, -1);
 
     /** 目标机器绑定 id。 */
     private String targetId;
@@ -83,7 +83,7 @@ public final class CollectOperator extends BaseOperator {
     /** 已执行的搬运步骤。 */
     private final List<StepRow> steps = new ArrayList<>();
 
-    /** 已收轮次：每成功搬运一笔算一轮。 */
+    /** 已收笔数：每成功搬运一笔加一，只作统计，不参与任何判定。 */
     private int rounds;
 
     /** 已累计的空闲 tick 数。 */
@@ -139,17 +139,17 @@ public final class CollectOperator extends BaseOperator {
     public Outcome step() {
         TileConsole console = ConsoleRegistry.find(consoleId);
         if (console == null) {
-            return failWith("console_not_loaded");
+            return failWith(null, "console_not_loaded");
         }
         World world = console.getWorldObj();
         if (world == null) {
-            return failWith("console_not_loaded");
+            return failWith(console, "console_not_loaded");
         }
         long tick = world.getTotalWorldTime();
         if (!initialized) {
             String error = prepare(console);
             if (error != null) {
-                return failWith(error);
+                return failWith(console, error);
             }
             initialized = true;
             startedMillis = System.currentTimeMillis();
@@ -158,10 +158,10 @@ public final class CollectOperator extends BaseOperator {
         }
         MachineTarget machine = MachineTarget.resolve(console, targetId);
         if (!machine.ok()) {
-            return failMissing(machine.failureCode());
+            return failMissing(console, machine.failureCode());
         }
-        List<OutputReader.Slot> outputs = OutputReader
-            .read(machine.tile(), machine.meta(), itemsEnabled, fluidsEnabled);
+        List<MachineContents.Slot> outputs = MachineContents
+            .outputs(machine.tile(), machine.meta(), itemsEnabled, fluidsEnabled);
         if (!outputs.isEmpty()) {
             apply(CollectPlanner.decide(view(false, tick), limits));
             return collect(console, outputs.get(0));
@@ -176,13 +176,13 @@ public final class CollectOperator extends BaseOperator {
                 finished = true;
                 reason = decision.reason();
                 refreshScene(machine);
-                yield done(payload());
+                yield done(payload(console));
             }
             case END_FAILED -> {
                 finished = true;
                 reason = decision.reason();
                 refreshScene(machine);
-                yield failed(reason, failurePayload(reason, null));
+                yield failed(reason, failurePayload(reason, null, console));
             }
         };
     }
@@ -215,8 +215,7 @@ public final class CollectOperator extends BaseOperator {
         if (!initialized) {
             return null;
         }
-        return CollectJson
-            .cancelled(machineView(), rounds, tally.collected(), tally.unexpected(), steps, limits.stepsLimit())
+        return CollectJson.cancelled(scene(CollectReason.CANCELLED, null, ConsoleRegistry.find(consoleId)))
             .toString();
     }
 
@@ -236,8 +235,7 @@ public final class CollectOperator extends BaseOperator {
         }
         itemsEnabled = !CHANNEL_FLUID.equals(channel);
         fluidsEnabled = !CHANNEL_ITEM.equals(channel);
-        limits = CollectLimits
-            .of(values.integer("maxRounds", 0), values.integer("idleTicks", 0), values.integer("stepsLimit", -1));
+        limits = CollectLimits.of(values.integer("idleTicks", 0), values.integer("stepsLimit", -1));
         List<String> expect = values.strings("expect");
         if (expect == null || !CollectTally.compatible(expect, itemsEnabled, fluidsEnabled)) {
             return "bad_argument";
@@ -261,7 +259,6 @@ public final class CollectOperator extends BaseOperator {
             machineKnown ? reading.check() : null,
             machineKnown ? reading.progressNow() : 0,
             machineKnown ? reading.progressTotal() : 0,
-            rounds,
             idleTicks,
             idleTickStamp,
             tally.expectHit(),
@@ -284,7 +281,7 @@ public final class CollectOperator extends BaseOperator {
      * 带位置键钉死在这个槽上；目标按优先顺序试，装不下就换下一个，一个都装不下才算 {@code dest_full}。
      * 部分成功（搬了一部分又报错）也如实记账，随后失败即停。
      */
-    private Outcome collect(TileConsole console, OutputReader.Slot slot) {
+    private Outcome collect(TileConsole console, MachineContents.Slot slot) {
         Content content = slot.content();
         boolean fluid = content.fluidId() != null;
         long amount = CleanPlanner.amountOf(content);
@@ -307,13 +304,13 @@ public final class CollectOperator extends BaseOperator {
                         moved,
                         null,
                         null));
-                return result.ok() ? Outcome.CONTINUE : failWith(result.failureCode());
+                return result.ok() ? Outcome.CONTINUE : failWith(console, result.failureCode());
             }
             if (!result.ok() && !CollectReason.DEST_FULL.equals(result.failureCode())) {
-                return failWith(result.failureCode());
+                return failWith(console, result.failureCode());
             }
         }
-        return failWith(CollectReason.DEST_FULL);
+        return failWith(console, CollectReason.DEST_FULL);
     }
 
     /** 按一个输出位置造搬运请求；来源是目标机器，来源键钉死到槽。 */
@@ -361,35 +358,62 @@ public final class CollectOperator extends BaseOperator {
     }
 
     /** 成功回执。 */
-    private String payload() {
-        return CollectJson
-            .done(reason, machineView(), rounds, tally.collected(), tally.unexpected(), steps, limits.stepsLimit())
+    private String payload(TileConsole console) {
+        return CollectJson.done(scene(reason, null, console))
             .toString();
     }
 
     /** 失败回执：{@code reason} 同时就是失败码，{@code detail} 给更精确的世界层码。 */
-    private String failurePayload(String failureReason, String detail) {
-        return CollectJson
-            .failure(
-                failureReason,
-                detail,
-                machineView(),
-                rounds,
-                tally.collected(),
-                tally.unexpected(),
-                steps,
-                limits.stepsLimit())
+    private String failurePayload(String failureReason, String detail, TileConsole console) {
+        return CollectJson.failure(scene(failureReason, detail, console))
             .toString();
     }
 
+    /**
+     * 组一份终态现场。
+     *
+     * <p>
+     * 输入快照只在这里读一次：它回答的是「料用完了」还是「料还在但机器不跑」，
+     * running 回执里不带它，长任务里每步扫输入没有意义。
+     */
+    private CollectJson.Scene scene(String sceneReason, String detail, TileConsole console) {
+        return new CollectJson.Scene(
+            sceneReason,
+            detail,
+            machineView(),
+            rounds,
+            inputRows(console),
+            tally.collected(),
+            tally.unexpected(),
+            steps,
+            limits.stepsLimit());
+    }
+
+    /** 读输入侧当前内容，按 id 汇总；机器已经不在或还没定位时给空清单。 */
+    private List<CollectTally.Row> inputRows(TileConsole console) {
+        if (console == null || targetId == null) {
+            return List.of();
+        }
+        MachineTarget machine = MachineTarget.resolve(console, targetId);
+        if (!machine.ok()) {
+            return List.of();
+        }
+        List<Content> contents = new ArrayList<>();
+        for (MachineContents.Slot slot : MachineContents
+            .inputs(machine.tile(), machine.meta(), itemsEnabled, fluidsEnabled)) {
+            contents.add(slot.content());
+        }
+        return CollectTally.rowsOf(contents);
+    }
+
     /** 机器不在了：原因统一报 machine_missing，具体为什么进 detail。 */
-    private Outcome failMissing(String code) {
-        return failed(CollectReason.MACHINE_MISSING, failurePayload(CollectReason.MACHINE_MISSING, code));
+    private Outcome failMissing(TileConsole console, String code) {
+        return failed(CollectReason.MACHINE_MISSING, failurePayload(CollectReason.MACHINE_MISSING, code, console));
     }
 
     /** 其余失败：原因与失败码同名。 */
-    private Outcome failWith(String code) {
-        return failed(code, failurePayload(code, null));
+    private Outcome failWith(TileConsole console, String code) {
+        return failed(code, failurePayload(code, null, console));
     }
 
     /** 已运行的秒数。 */

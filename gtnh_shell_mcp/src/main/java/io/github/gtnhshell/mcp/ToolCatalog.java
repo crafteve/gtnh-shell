@@ -245,7 +245,6 @@ public final class ToolCatalog {
         collectProperties.put(
             "expect",
             stringArray("可选的主产物名单：契约 id 数组，如 item:minecraft:iron_ingot:0 或 fluid:steam。只作告警用，不拦搬运。", 64));
-        collectProperties.put("maxRounds", boundedInteger("最多收几轮；一轮 = 成功搬运一笔。0 表示不限。", 0, 1_000_000));
         collectProperties.put("idleTicks", boundedInteger("连续多少 tick 没动静算机器停了，默认 20（一秒）；小于等于 0 用缺省。", 0, 2_000));
         collectProperties.put("channel", property("string", "收什么：item、fluid 或 all（默认 all）。", 8));
         collectProperties.put("stepsLimit", boundedInteger("回执里最多列几条搬运步骤（默认 20，0 = 不列，上限 200）。", 0, 200));
@@ -338,7 +337,6 @@ public final class ToolCatalog {
                         stringArgument(arguments, "to"),
                         jsonArrayArgument(stringListArgument(arguments, "expect")),
                         stringArgument(arguments, "channel"),
-                        integerArgument(arguments, "maxRounds", 0, 0, 1_000_000),
                         integerArgument(arguments, "idleTicks", 0, 0, 2_000),
                         integerArgument(arguments, "stepsLimit", 20, 0, 200)));
             }

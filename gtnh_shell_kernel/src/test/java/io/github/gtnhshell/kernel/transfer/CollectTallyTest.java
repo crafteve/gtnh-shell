@@ -112,6 +112,41 @@ class CollectTallyTest {
         assertFalse(CollectTally.compatible(List.of(""), true, true));
     }
 
+    @Test
+    void rowsOfAggregatesInputsByIdWithoutTouchingExpect() {
+        CollectTally tally = new CollectTally(List.of("item:a:0"));
+        List<CollectTally.Row> rows = CollectTally
+            .rowsOf(List.of(item("item:a:0", 4), item("item:a:0", 6), fluid("fluid:steam", 500)));
+        assertEquals(2, rows.size());
+        assertEquals(
+            10L,
+            rows.get(0)
+                .count());
+        assertEquals(
+            "fluid",
+            rows.get(1)
+                .kind());
+        assertEquals(
+            500L,
+            rows.get(1)
+                .count());
+        // 输入快照不参与 expect 计数。
+        assertEquals(0, tally.expectHit());
+        assertEquals(0, tally.expectMiss());
+    }
+
+    @Test
+    void rowsOfSkipsNullAndEmptyContent() {
+        assertEquals(
+            0,
+            CollectTally.rowsOf(null)
+                .size());
+        assertEquals(
+            0,
+            CollectTally.rowsOf(java.util.Arrays.asList(null, item("item:a:0", 0)))
+                .size());
+    }
+
     private static Content item(String id, int count) {
         return Content.item(id, id, count);
     }

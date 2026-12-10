@@ -10,13 +10,12 @@ import io.github.gtnhshell.kernel.probe.MachinePhase;
  * 这样「同一 tick 调两次不会把空闲计数烧完」「输出没搬空就不判机器」这类规则可以直接单测。
  *
  * <p>
- * 判定顺序是本类的核心不变量：先判轮次上限——到了就收手，不再搬；然后看输出，输出没空就去搬
- * （不累计空闲）；输出空了才判 expect 零命中、读机器状态、累计空闲。顺序反了要么让轮次上限失效，
- * 要么把「输出满导致停」误判成故障。
+ * 判定顺序是本类的核心不变量：先看输出，输出没空就去搬（不判机器、不累计空闲）；输出空了才判
+ * expect 零命中、读机器状态、累计空闲。顺序反了会把「输出满导致停」误判成故障。
  *
  * <p>
- * 没有时间上限：一轮是「成功搬运一笔」，机器产出再快也一定会增长，所以 {@code maxRounds}
- * 在任何产出速度下都可靠。真正收场靠机器停住、收满轮次或人工取消。
+ * 没有总时长与总轮次上限：收多少由料决定，收场只靠机器停住（idleTicks）或人工取消。
+ * 回执里的 {@code rounds} 只是「这次收了几笔」的统计，不参与任何判定。
  */
 public final class CollectPlanner {
 
@@ -30,14 +29,13 @@ public final class CollectPlanner {
      *
      * <p>
      * 输出非空时 {@code phase}/{@code check}/{@code progress*} 根本没有读，传 null 与 0：
-     * 判定在轮次上限那一步就能返回，或者直接去搬，不会用它们。
+     * 判定会直接返回「去搬」，不会看它们。
      *
      * @param outputEmpty   输出侧是否已经搬空
      * @param phase         机器阶段，可为 null
      * @param check         配方检查结果 id，可为 null
      * @param progressNow   当前进度
      * @param progressTotal 总进度
-     * @param rounds        已收轮次，由调用方在每次成功搬运后累加
      * @param idleTicks     已累计的空闲 tick 数
      * @param idleTickStamp 上次累计空闲时的世界 tick
      * @param expectHit     expect 命中笔数
@@ -45,7 +43,7 @@ public final class CollectPlanner {
      * @param expectActive  是否配置了 expect 名单
      * @param nowTick       当前世界 tick
      */
-    public record View(boolean outputEmpty, String phase, String check, int progressNow, int progressTotal, int rounds,
+    public record View(boolean outputEmpty, String phase, String check, int progressNow, int progressTotal,
         int idleTicks, long idleTickStamp, int expectHit, int expectMiss, boolean expectActive, long nowTick) {}
 
     /**
@@ -83,10 +81,6 @@ public final class CollectPlanner {
      * @return 判定结果
      */
     public static Decision decide(View view, CollectLimits limits) {
-        if (limits.maxRounds() > 0 && view.rounds() >= limits.maxRounds()) {
-            // 收满了：立刻收手，不再搬当前输出。
-            return end(Action.END_DONE, CollectReason.MAX_ROUNDS, view);
-        }
         if (!view.outputEmpty()) {
             // 有东西就搬：不判机器、不累计空闲（输出还在说明机器没停）。
             return new Decision(Action.COLLECT, 0, view.nowTick(), 0L, null);

@@ -28,7 +28,7 @@
   public static String move(String console, String from, String to, String item, long count, String nbt, String fromSlot, String toSlot, String fromHatch, String toHatch, int steps)
   public static String clean(String console, String from, String to, String scope, int kindsLimit, long maxItem, long maxFluid, int steps)
   public static String setCircuit(String console, String target, int circuit)
-  public static String collect(String console, String target, String to, String expectJson, String channel, int maxRounds, int idleTicks, int stepsLimit)
+  public static String collect(String console, String target, String to, String expectJson, String channel, int idleTicks, int stepsLimit)
 返回：JSON 文本，顶层必带 "state"
 ```
 
@@ -197,6 +197,8 @@
 
 ```json
 {"state":"done","reason":"no_input","rounds":12,
+ "inputs":[{"kind":"item","id":"item:minecraft:iron_ingot:0","name":"铁锭","count":2}],
+ "inputsTotal":1,"inputsTruncated":false,
  "collected":[{"kind":"item","id":"item:minecraft:iron_ingot:0","name":"铁锭","count":768}],
  "unexpected":[],
  "machine":{"phase":"idle","check":"insufficient_input","shutdown":null,"circuit":5},
@@ -222,14 +224,21 @@
 | `target` | 必填 | 机器绑定 id：单方块机器或已成形多方块控制器 |
 | `to` | 先 ME 网络再绑定容器 | `ae` 或绑定 id；机器不能作目标 |
 | `expect` | 空 | 契约 id 数组，只作告警；前缀必须与 `channel` 兼容，否则 `bad_argument` |
-| `maxRounds` | 0（不限） | 每成功搬一笔算一轮 |
 | `idleTicks` | 20 | 连续多少 tick 没看到 running 算停 |
 | `channel` | `all` | `item` 或 `fluid` 或 `all` |
 | `stepsLimit` | 20 | 回执最多列几条步骤，0 表示不列，上限 200 |
 
-**没有总时长参数**：一个配方跑几百秒是常态，十轮下来一小时以上也属正常，按时长收手会让工单
-在正确工作的时刻错误退出。收场只有三种——机器停住（`idleTicks`）、收满轮次（`maxRounds`）、
+**没有总时长、也没有总轮次参数**：收多少由料决定，一个配方跑几百秒、整批收一小时以上都属正常，
+按时长或按量收手都会让工单在正确工作的时刻错误退出。收场只有两种——机器停住（`idleTicks`）、
 人工 `job_cancel`。
+
+`inputs` 是输入侧快照，只在终态与取消回执里出现（`running` 不带，省得长任务每步扫输入）：
+按 id 汇总，最多列 20 种，超出时 `inputsTruncated` 为真、`inputsTotal` 给真实种数。
+它的用途是让 AI 分辨「料用完了」还是「料还在但机器不跑」。
+
+单方块的 `check` 在空闲时会被 GT 清空，所以它的 `reason` 实际上只会出现 `ended`（或取消时的
+`cancelled`）；`no_input` 与 `stalled` 只对有多方块检查结果的情况有效。定位依据是 `inputs` 与
+`machine` 现场，不是 `check`。
 
 `reason` 词表：
 
@@ -238,7 +247,6 @@
 | `no_input` | 检查结果含 `insufficient_input` 或 `no_recipe`，没料了 |
 | `stalled` | 检查结果其它非空值，缺电或输出满 |
 | `ended` | 检查结果读不到 |
-| `max_rounds` | 收满 `maxRounds` |
 | `cancelled` | 被取消 |
 | `unexpected_output` | expect 一笔都没命中，同时有名单外产物 |
 | `machine_missing` | 机器被拆、区块卸载、未成形或维度不符；精确码在 `detail` |

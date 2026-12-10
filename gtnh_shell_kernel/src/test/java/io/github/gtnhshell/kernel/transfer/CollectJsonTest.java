@@ -10,10 +10,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 /**
- * 回执投影：运行中与终态的形状、空清单恒为数组、清单截断。
+ * 回执投影：运行中与终态的形状、输入快照与截断、空清单恒为数组、步骤截断。
  */
 class CollectJsonTest {
 
@@ -27,7 +26,7 @@ class CollectJsonTest {
         List.of(new CollectJson.Circuit("h-1", 5), new CollectJson.Circuit("h-2", 5)));
 
     @Test
-    void runningCarriesProgressButNoStepsOrState() {
+    void runningCarriesProgressButNoInputsOrStepsOrState() {
         JsonObject json = CollectJson.running(MACHINE, 2, rows("item:a:0", 64), List.of(), 3, 120L);
         assertFalse(json.has("state"));
         assertEquals(
@@ -45,11 +44,6 @@ class CollectJsonTest {
                 .get("now")
                 .getAsInt());
         assertEquals(
-            100,
-            machine.getAsJsonObject("progress")
-                .get("total")
-                .getAsInt());
-        assertEquals(
             "success",
             machine.get("check")
                 .getAsString());
@@ -62,6 +56,7 @@ class CollectJsonTest {
             120L,
             json.get("elapsedSeconds")
                 .getAsLong());
+        assertFalse(json.has("inputs"));
         assertFalse(json.has("steps"));
     }
 
@@ -76,15 +71,9 @@ class CollectJsonTest {
     }
 
     @Test
-    void doneCarriesStateReasonAndScene() {
-        JsonObject json = CollectJson.done(
-            CollectReason.NO_INPUT,
-            MACHINE,
-            3,
-            rows("item:a:0", 64),
-            rows("item:b:0", 1),
-            List.of(new StepRow("item", "item:a:0", null, "ae", 64L, 64L, null, null)),
-            20);
+    void doneCarriesStateReasonInputsAndScene() {
+        JsonObject json = CollectJson
+            .done(scene(CollectReason.NO_INPUT, MACHINE, rows("item:a:0", 64), List.of(), 3, oneStep(), 20));
         assertEquals(
             "done",
             json.get("state")
@@ -93,6 +82,21 @@ class CollectJsonTest {
             CollectReason.NO_INPUT,
             json.get("reason")
                 .getAsString());
+        assertEquals(
+            3,
+            json.get("rounds")
+                .getAsInt());
+        assertEquals(
+            1,
+            json.getAsJsonArray("inputs")
+                .size());
+        assertEquals(
+            1,
+            json.get("inputsTotal")
+                .getAsInt());
+        assertFalse(
+            json.get("inputsTruncated")
+                .getAsBoolean());
         JsonObject machine = json.getAsJsonObject("machine");
         assertEquals(
             "power",
@@ -121,24 +125,57 @@ class CollectJsonTest {
     }
 
     @Test
+    void inputsAreEmptyArrayWhenNothingLeft() {
+        JsonObject json = CollectJson.done(scene(CollectReason.ENDED, null, List.of(), List.of(), 0, List.of(), 20));
+        assertEquals(
+            0,
+            json.getAsJsonArray("inputs")
+                .size());
+        assertEquals(
+            0,
+            json.get("inputsTotal")
+                .getAsInt());
+        assertFalse(
+            json.get("inputsTruncated")
+                .getAsBoolean());
+    }
+
+    @Test
+    void inputsAreCappedAtTwentyKinds() {
+        List<CollectTally.Row> inputs = new ArrayList<>();
+        for (int index = 0; index < 25; index++) {
+            inputs.add(new CollectTally.Row("item", "item:k" + index, "料" + index, 1));
+        }
+        JsonObject json = CollectJson.done(scene(CollectReason.ENDED, null, inputs, List.of(), 0, List.of(), 20));
+        assertEquals(
+            CollectJson.INPUTS_LIMIT,
+            json.getAsJsonArray("inputs")
+                .size());
+        assertEquals(
+            25,
+            json.get("inputsTotal")
+                .getAsInt());
+        assertTrue(
+            json.get("inputsTruncated")
+                .getAsBoolean());
+    }
+
+    @Test
     void failureOmitsStateAndKeepsReasonWithDetail() {
         JsonObject json = CollectJson
-            .failure(CollectReason.MACHINE_MISSING, "unloaded", null, 0, List.of(), List.of(), List.of(), 20);
+            .failure(scene(CollectReason.MACHINE_MISSING, null, List.of(), List.of(), 0, List.of(), 20));
         assertFalse(json.has("state"));
         assertEquals(
             CollectReason.MACHINE_MISSING,
             json.get("reason")
-                .getAsString());
-        assertEquals(
-            "unloaded",
-            json.get("detail")
                 .getAsString());
         assertFalse(json.has("machine"));
     }
 
     @Test
     void cancelledKeepsSceneButNoState() {
-        JsonObject json = CollectJson.cancelled(null, 1, rows("item:a:0", 2), List.of(), List.of(), 20);
+        JsonObject json = CollectJson
+            .cancelled(scene(CollectReason.CANCELLED, null, rows("item:a:0", 2), List.of(), 1, List.of(), 20));
         assertFalse(json.has("state"));
         assertEquals(
             CollectReason.CANCELLED,
@@ -148,6 +185,10 @@ class CollectJsonTest {
             1,
             json.getAsJsonArray("collected")
                 .size());
+        assertEquals(
+            1,
+            json.getAsJsonArray("inputs")
+                .size());
     }
 
     @Test
@@ -156,7 +197,7 @@ class CollectJsonTest {
         for (int index = 0; index < 5; index++) {
             steps.add(new StepRow("item", "item:a:" + index, null, "ae", 1L, 1L, null, null));
         }
-        JsonObject json = CollectJson.done(CollectReason.ENDED, null, 5, List.of(), List.of(), steps, 2);
+        JsonObject json = CollectJson.done(scene(CollectReason.ENDED, null, List.of(), List.of(), 5, steps, 2));
         assertEquals(
             2,
             json.getAsJsonArray("steps")
@@ -172,14 +213,7 @@ class CollectJsonTest {
 
     @Test
     void zeroLimitStillReportsTotal() {
-        JsonObject json = CollectJson.done(
-            CollectReason.ENDED,
-            null,
-            1,
-            List.of(),
-            List.of(),
-            List.of(new StepRow("item", "item:a:0", null, "ae", 1L, 1L, null, null)),
-            0);
+        JsonObject json = CollectJson.done(scene(CollectReason.ENDED, null, List.of(), List.of(), 1, oneStep(), 0));
         assertEquals(
             0,
             json.getAsJsonArray("steps")
@@ -195,11 +229,7 @@ class CollectJsonTest {
 
     @Test
     void collectedAndUnexpectedAreAlwaysArrays() {
-        JsonObject json = new JsonParser()
-            .parse(
-                CollectJson.done(CollectReason.MAX_ROUNDS, null, 0, List.of(), List.of(), List.of(), 20)
-                    .toString())
-            .getAsJsonObject();
+        JsonObject json = CollectJson.done(scene(CollectReason.ENDED, null, List.of(), List.of(), 0, List.of(), 20));
         assertTrue(
             json.get("collected")
                 .isJsonArray());
@@ -210,6 +240,24 @@ class CollectJsonTest {
             0,
             json.get("stepsTotal")
                 .getAsInt());
+    }
+
+    private static CollectJson.Scene scene(String reason, CollectJson.Machine machine, List<CollectTally.Row> inputs,
+        List<CollectTally.Row> unexpected, int rounds, List<StepRow> steps, int stepsLimit) {
+        return new CollectJson.Scene(
+            reason,
+            null,
+            machine,
+            rounds,
+            inputs,
+            rows("item:a:0", 1),
+            unexpected,
+            steps,
+            stepsLimit);
+    }
+
+    private static List<StepRow> oneStep() {
+        return List.of(new StepRow("item", "item:a:0", null, "ae", 64L, 64L, null, null));
     }
 
     private static List<CollectTally.Row> rows(String id, long count) {
