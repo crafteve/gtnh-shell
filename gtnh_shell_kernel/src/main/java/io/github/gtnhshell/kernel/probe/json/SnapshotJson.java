@@ -1,5 +1,6 @@
 package io.github.gtnhshell.kernel.probe.json;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -70,6 +71,10 @@ public final class SnapshotJson {
         if (!snapshot.contents()
             .isEmpty()) {
             root.add("contents", contents(snapshot.contents()));
+        }
+        JsonArray emptySlots = emptySlots(snapshot.slots(), snapshot.contents());
+        if (emptySlots != null) {
+            root.add("emptySlots", emptySlots);
         }
         addEnergy(root, snapshot);
         addConfig(root, snapshot.config());
@@ -178,6 +183,41 @@ public final class SnapshotJson {
             json.add(entry.getKey(), content(entry.getValue()));
         }
         return json;
+    }
+
+    /**
+     * 声明过但为空的槽位键。
+     *
+     * <p>
+     * 只按 slots 的分组算：普通容器没有固定槽组，因此不给这个字段；没有任何空槽时也不写。
+     * 这里只列键，不给空槽塞 null 条目，省字节。
+     * </p>
+     *
+     * @param slots    槽位结构，可为 null
+     * @param contents 内容表
+     * @return 空槽键数组；没有槽组或没有空槽时为 null
+     */
+    private static JsonArray emptySlots(Slots slots, Map<String, Content> contents) {
+        if (slots == null || slots.groups()
+            .isEmpty()) {
+            return null;
+        }
+        LinkedHashSet<String> empty = new LinkedHashSet<>();
+        for (SlotGroup group : slots.groups()) {
+            for (String id : group.ids()) {
+                if (!contents.containsKey(id)) {
+                    empty.add(id);
+                }
+            }
+        }
+        if (empty.isEmpty()) {
+            return null;
+        }
+        JsonArray array = new JsonArray();
+        for (String id : empty) {
+            array.add(new JsonPrimitive(id));
+        }
+        return array;
     }
 
     /** 单个内容。 */
@@ -327,6 +367,10 @@ public final class SnapshotJson {
             if (!hatch.contents()
                 .isEmpty()) {
                 json.add("contents", contents(hatch.contents()));
+            }
+            JsonArray emptySlots = emptySlots(hatch.slots(), hatch.contents());
+            if (emptySlots != null) {
+                json.add("emptySlots", emptySlots);
             }
             if (hatch.voltage() != null) {
                 json.addProperty("voltage", hatch.voltage());

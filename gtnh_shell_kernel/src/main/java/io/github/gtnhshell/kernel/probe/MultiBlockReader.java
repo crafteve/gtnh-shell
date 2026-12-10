@@ -177,11 +177,7 @@ public final class MultiBlockReader {
         Integer circuit = null;
         Object slotValue = Reflect.call(machine, "getCircuitSlot");
         if (tile instanceof IInventory && slotValue instanceof Number) {
-            IInventory inventory = (IInventory) tile;
-            int slot = ((Number) slotValue).intValue();
-            if (slot >= 0 && slot < inventory.getSizeInventory()) {
-                circuit = circuitAt(inventory, slot);
-            }
+            circuit = CircuitValue.readSlot((IInventory) tile, ((Number) slotValue).intValue());
         }
         Integer mode = Reflect.intField(machine, "machineMode");
         Object voiding = Reflect.field(machine, "voidingMode");
@@ -197,12 +193,4 @@ public final class MultiBlockReader {
             Reflect.boolField(machine, "mLockedToSingleRecipe"));
     }
 
-    /** 电路槽里的配置值。 */
-    private static Integer circuitAt(IInventory inventory, int slot) {
-        try {
-            return CircuitValue.of(inventory.getStackInSlot(slot));
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
 }

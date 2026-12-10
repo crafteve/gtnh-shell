@@ -152,16 +152,9 @@ public final class SingleMachineReader {
         return value instanceof Number ? ((Number) value).longValue() : null;
     }
 
-    /** 电路配置：读电路槽里物品的电路号。 */
+    /** 电路配置：空槽给 0，只有不支持或读不到才给 null。 */
     private static Integer circuitOf(IInventory inventory, int slot) {
-        if (inventory == null || slot < 0 || slot >= inventory.getSizeInventory()) {
-            return null;
-        }
-        try {
-            return CircuitValue.of(inventory.getStackInSlot(slot));
-        } catch (RuntimeException e) {
-            return null;
-        }
+        return CircuitValue.readSlot(inventory, slot);
     }
 
     /** 运行状态。 */
