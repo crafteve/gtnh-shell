@@ -13,11 +13,12 @@ import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.StackInfo;
 
 /**
- * 单条配方到纯数据的物化：GT 配方走反射数据，非 GT 配方退回 NEI 槽位。
+ * 单条配方到纯数据的物化：输入统一走 NEI 槽位，输出按配方来源走 GT 反射或 NEI。
  *
  * <p>
- * 输出结构见 docs/草稿纸/02 与讨论结论：in / out 两个列表，槽位带 id、数量、催化剂标记与概率，
- * GT 配方额外带 eu、ticks、amp 与说明文字。
+ * 输出结构见 docs/草稿纸/02、docs/04 与讨论结论：in / out 两个列表，槽位带 id、数量、催化剂标记、
+ * 多选候选（alts / altTotal）与概率，GT 配方额外带 eu、ticks、amp 与说明文字。
+ * 输入为什么必须走 NEI、输出为什么必须留 GT，见 fillGt 的说明。
  * </p>
  */
 final class RecipeCodec {
@@ -30,6 +31,9 @@ final class RecipeCodec {
 
     /** 概率满分。 */
     private static final int CHANCE_SCALE = 10_000;
+
+    /** alts 最多列出多少个候选（不含主选）。 */
+    private static final int MAX_ALTS = 16;
 
     /** 工具类不实例化。 */
     private RecipeCodec() {}
@@ -47,7 +51,7 @@ final class RecipeCodec {
         List<Map<String, Object>> outputs = new ArrayList<>();
         GtRecipeView gt = GtRecipeView.of(handler, index);
         if (gt != null) {
-            fillGt(gt, inputs, outputs);
+            fillGt(handler, index, gt, inputs, outputs);
             Map<String, Object> meta = gtMetadata(gt);
             if (!meta.isEmpty()) out.put("gt", meta);
         } else {
@@ -59,39 +63,42 @@ final class RecipeCodec {
     }
 
     /**
-     * 用 GT 原始数据填输入输出。
+     * 用 NEI 槽位填输入、用 GT 原始数据填输出与元数据。
      *
+     * <p>
+     * 输入必须走 NEI：GT 的通配（如「任意 EV 电路板」）在 mInputs 里只剩一个代表物品，
+     * 真正的候选展开在 NEI 的 PositionedStack.items 里。输出必须留 GT：NEI 会把物品输出与流体输出
+     * 混在其它槽里、还会因布局截断（实测珠海渔场 31 个输出只剩 25 个），所以输出照旧读 mOutputs。
+     * </p>
+     *
+     * @param handler 配方处理器。
+     * @param index   配方下标。
      * @param gt      GT 视图。
      * @param inputs  输入列表。
      * @param outputs 输出列表。
      */
-    private static void fillGt(GtRecipeView gt, List<Map<String, Object>> inputs, List<Map<String, Object>> outputs) {
-        if (gt.inputs != null) {
-            for (int index = 0; index < gt.inputs.length; index++) {
-                ItemStack stack = gt.inputs[index];
-                if (stack == null || stack.getItem() == null) continue;
-                inputs.add(itemSlot(stack, chanceAt(gt.inputChances, index), gt.nonConsumed.contains(itemKey(stack))));
+    private static void fillGt(codechicken.nei.recipe.IRecipeHandler handler, int index, GtRecipeView gt,
+        List<Map<String, Object>> inputs, List<Map<String, Object>> outputs) {
+        try {
+            for (PositionedStack positioned : handler.getIngredientStacks(index)) {
+                Map<String, Object> slot = neiSlot(positioned);
+                if (slot != null) inputs.add(slot);
             }
-        }
-        if (gt.fluidInputs != null) {
-            for (int index = 0; index < gt.fluidInputs.length; index++) {
-                FluidStack fluid = gt.fluidInputs[index];
-                if (fluid == null || fluid.getFluid() == null) continue;
-                inputs.add(fluidSlot(fluid, chanceAt(gt.fluidInputChances, index)));
-            }
+        } catch (RuntimeException failure) {
+            // 取输入槽失败不影响输出与元数据。
         }
         if (gt.outputs != null) {
-            for (int index = 0; index < gt.outputs.length; index++) {
-                ItemStack stack = gt.outputs[index];
+            for (int slot = 0; slot < gt.outputs.length; slot++) {
+                ItemStack stack = gt.outputs[slot];
                 if (stack == null || stack.getItem() == null) continue;
-                outputs.add(itemSlot(stack, chanceAt(gt.outputChances, index), false));
+                outputs.add(itemSlot(stack, chanceAt(gt.outputChances, slot), false));
             }
         }
         if (gt.fluidOutputs != null) {
-            for (int index = 0; index < gt.fluidOutputs.length; index++) {
-                FluidStack fluid = gt.fluidOutputs[index];
+            for (int slot = 0; slot < gt.fluidOutputs.length; slot++) {
+                FluidStack fluid = gt.fluidOutputs[slot];
                 if (fluid == null || fluid.getFluid() == null) continue;
-                outputs.add(fluidSlot(fluid, chanceAt(gt.fluidOutputChances, index)));
+                outputs.add(fluidSlot(fluid, chanceAt(gt.fluidOutputChances, slot)));
             }
         }
     }
@@ -125,20 +132,46 @@ final class RecipeCodec {
     /**
      * 把 NEI 槽位转成条目。
      *
+     * <p>
+     * 真数据在 PositionedStack.items（全部候选），item 只是 compatibility dummy（当前渲染的那一个）。
+     * 候选按「注册名:meta」归并：实测 662 个候选常常只有 NBT 不同，而 NEI 自己判「包含」用的也是
+     * areStacksSameTypeCrafting（同 id:meta 任意 NBT 视为同一物品），所以归并才是配方语义。
+     * </p>
+     *
      * @param positioned NEI 槽位。
      * @return 条目；空槽返回 null。
      */
     private static Map<String, Object> neiSlot(PositionedStack positioned) {
         if (positioned == null) return null;
-        ItemStack stack = positioned.item;
-        if (stack == null || stack.getItem() == null) return null;
-        FluidStack fluid = StackInfo.isFluidDisplayItem(stack) ? StackInfo.getFluid(stack) : null;
-        Map<String, Object> slot;
-        if (fluid != null && fluid.getFluid() != null) {
-            slot = fluidSlot(fluid, positioned.getChance());
-        } else {
-            slot = itemSlot(stack, positioned.getChance(), false);
+        ItemStack[] raw = positioned.items;
+        if (raw == null || raw.length == 0) return null;
+        List<String> keys = new ArrayList<>(raw.length);
+        List<ItemStack> present = new ArrayList<>(raw.length);
+        for (ItemStack stack : raw) {
+            if (stack == null || stack.getItem() == null) continue;
+            present.add(stack);
+            keys.add(itemKey(stack));
         }
+        List<Integer> firstIndexes = SlotCandidates.firstOccurrences(keys);
+        if (firstIndexes.isEmpty()) return null;
+        ItemStack primary = present.get(firstIndexes.get(0));
+        FluidStack fluid = StackInfo.isFluidDisplayItem(primary) ? StackInfo.getFluid(primary) : null;
+        if (fluid != null && fluid.getFluid() != null) return fluidSlot(fluid, positioned.getChance());
+        Map<String, Object> slot = itemSlot(primary, positioned.getChance(), primary.stackSize == 0);
+        if (firstIndexes.size() <= 1) return slot;
+        slot.put("altTotal", firstIndexes.size());
+        List<Map<String, Object>> alts = new ArrayList<>();
+        for (int cursor = 1; cursor < firstIndexes.size() && alts.size() < MAX_ALTS; cursor++) {
+            ItemStack stack = present.get(firstIndexes.get(cursor));
+            Map<String, Object> alt = new LinkedHashMap<>();
+            alt.put(
+                "id",
+                LookupIds
+                    .item(String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem())), stack.getItemDamage()));
+            alt.put("name", text(stack.getDisplayName()));
+            alts.add(alt);
+        }
+        slot.put("alts", alts);
         return slot;
     }
 

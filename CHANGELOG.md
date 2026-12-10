@@ -11,6 +11,7 @@
 
 ## mcp
 
+- [2026-12-10 17:08] 配方槽位改读 NEI `PositionedStack.items`：透出多选候选（`alts` / `altTotal`，按 id:meta 归并、上限 16），催化剂按 `stackSize == 0` 判定；GT 路输入同样走 NEI，输出仍读 GT 原始配方。
 - [2026-12-10 11:40] run_collect 去掉 maxRounds 参数，与内核口径同步。
 - [2026-12-09 23:55] 接入 run_collect 工具（操作码 11），支持 expect 名单、idleTicks、channel。
 

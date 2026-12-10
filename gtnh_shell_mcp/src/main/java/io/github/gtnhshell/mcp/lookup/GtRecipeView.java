@@ -2,14 +2,10 @@ package io.github.gtnhshell.mcp.lookup;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -20,8 +16,8 @@ import codechicken.nei.recipe.TemplateRecipeHandler;
  * 反射读取 GT 配方对象：不编译依赖 GT，GT 缺席时返回 null 由调用方退回 NEI 数据。
  *
  * <p>
- * 只读 GTNEIDefaultHandler$CachedDefaultRecipe.mRecipe 与 RecipeMap 的安数、不消耗输入集合，
- * 不触发任何机器逻辑。
+ * 只读 GTNEIDefaultHandler$CachedDefaultRecipe.mRecipe 与 RecipeMap 的安数，不触发任何机器逻辑。
+ * 输入不再从 mInputs 读：通配候选只有 NEI 的 PositionedStack.items 里有，输入结构统一走 NEI。
  * </p>
  */
 final class GtRecipeView {
@@ -50,32 +46,17 @@ final class GtRecipeView {
     /** NEI 里显示的说明文字。 */
     final String[] tips;
 
-    /** 输入物品。 */
-    final ItemStack[] inputs;
-
     /** 输出物品。 */
     final ItemStack[] outputs;
-
-    /** 输入流体。 */
-    final FluidStack[] fluidInputs;
 
     /** 输出流体。 */
     final FluidStack[] fluidOutputs;
 
-    /** 输入概率（10000 制）。 */
-    final int[] inputChances;
-
     /** 输出概率（10000 制）。 */
     final int[] outputChances;
 
-    /** 输入流体概率（10000 制）。 */
-    final int[] fluidInputChances;
-
     /** 输出流体概率（10000 制）。 */
     final int[] fluidOutputChances;
-
-    /** 不消耗输入（催化剂）的 id:meta 集合。 */
-    final Set<String> nonConsumed;
 
     /** 特殊条件物品，GT 用 mSpecialItems 表示，超净间与低重力都走这里。 */
     final ItemStack specialItem;
@@ -104,36 +85,25 @@ final class GtRecipeView {
      * @param ticks              持续 tick。
      * @param amp                电流安数。
      * @param tips               说明文字。
-     * @param inputs             输入物品。
      * @param outputs            输出物品。
-     * @param fluidInputs        输入流体。
      * @param fluidOutputs       输出流体。
-     * @param inputChances       输入概率。
      * @param outputChances      输出概率。
-     * @param fluidInputChances  输入流体概率。
      * @param fluidOutputChances 输出流体概率。
-     * @param nonConsumed        不消耗输入集合。
      * @param specialItem        特殊条件物品。
      * @param specialValue       特殊数值需求。
      */
-    private GtRecipeView(Object recipe, int eu, int ticks, int amp, String[] tips, ItemStack[] inputs,
-        ItemStack[] outputs, FluidStack[] fluidInputs, FluidStack[] fluidOutputs, int[] inputChances,
-        int[] outputChances, int[] fluidInputChances, int[] fluidOutputChances, Set<String> nonConsumed,
-        ItemStack specialItem, int specialValue, boolean cleanroomEnabled, boolean lowGravityEnabled) {
+    private GtRecipeView(Object recipe, int eu, int ticks, int amp, String[] tips, ItemStack[] outputs,
+        FluidStack[] fluidOutputs, int[] outputChances, int[] fluidOutputChances, ItemStack specialItem,
+        int specialValue, boolean cleanroomEnabled, boolean lowGravityEnabled) {
         this.recipe = recipe;
         this.eu = eu;
         this.ticks = ticks;
         this.amp = amp;
         this.tips = tips;
-        this.inputs = inputs;
         this.outputs = outputs;
-        this.fluidInputs = fluidInputs;
         this.fluidOutputs = fluidOutputs;
-        this.inputChances = inputChances;
         this.outputChances = outputChances;
-        this.fluidInputChances = fluidInputChances;
         this.fluidOutputChances = fluidOutputChances;
-        this.nonConsumed = nonConsumed;
         this.specialItem = specialItem;
         this.specialValue = specialValue;
         this.cleanroomEnabled = cleanroomEnabled;
@@ -162,20 +132,6 @@ final class GtRecipeView {
         try {
             Object recipeMap = invoke(handler, "getRecipeMap");
             int amp = recipeMap == null ? 0 : number(invoke(recipeMap, "getAmperage"));
-            Set<String> nonConsumed = new HashSet<>();
-            if (recipeMap != null) {
-                Object set = invoke(recipeMap, "getNonConsumedInputItemIds");
-                if (set instanceof Collection<?>collection) {
-                    for (Object itemId : collection) {
-                        Object stack = invoke(itemId, "getItemStack");
-                        if (stack instanceof ItemStack itemStack && itemStack.getItem() != null) {
-                            nonConsumed.add(
-                                Item.itemRegistry.getNameForObject(itemStack.getItem()) + ":"
-                                    + itemStack.getItemDamage());
-                        }
-                    }
-                }
-            }
             Object tipsValue = invoke(recipe, "getNeiDesc");
             String[] tips = tipsValue instanceof String[]array ? array : null;
             // 超净间与低重力不写在 neiDesc 里，而是塞进 mSpecialItems 当特殊槽位，NEI 用文字渲染。
@@ -189,15 +145,10 @@ final class GtRecipeView {
                 number(value(recipe, "mDuration")),
                 amp,
                 tips,
-                (ItemStack[]) value(recipe, "mInputs"),
                 (ItemStack[]) value(recipe, "mOutputs"),
-                (FluidStack[]) value(recipe, "mFluidInputs"),
                 (FluidStack[]) value(recipe, "mFluidOutputs"),
-                (int[]) value(recipe, "mInputChances"),
                 (int[]) value(recipe, "mOutputChances"),
-                (int[]) value(recipe, "mFluidInputChances"),
                 (int[]) value(recipe, "mFluidOutputChances"),
-                nonConsumed,
                 specialItem,
                 specialValue,
                 proxyFlag("mEnableCleanroom"),
