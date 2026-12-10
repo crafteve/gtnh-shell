@@ -99,7 +99,7 @@ final class RecipeCodec {
             for (int slot = 0; slot < gt.fluidOutputs.length; slot++) {
                 FluidStack fluid = gt.fluidOutputs[slot];
                 if (fluid == null || fluid.getFluid() == null) continue;
-                outputs.add(fluidSlot(fluid, chanceAt(gt.fluidOutputChances, slot)));
+                outputs.add(fluidSlot(Collections.singletonList(fluid), chanceAt(gt.fluidOutputChances, slot)));
             }
         }
     }
@@ -146,20 +146,45 @@ final class RecipeCodec {
         if (positioned == null) return null;
         ItemStack[] raw = positioned.items;
         if (raw == null || raw.length == 0) return null;
-        List<String> keys = new ArrayList<>(raw.length);
         List<ItemStack> present = new ArrayList<>(raw.length);
         for (ItemStack stack : raw) {
             if (stack == null || stack.getItem() == null) continue;
             present.add(stack);
+        }
+        if (present.isEmpty()) return null;
+        List<FluidStack> fluids = new ArrayList<>(present.size());
+        boolean allFluids = true;
+        for (ItemStack stack : present) {
+            FluidStack fluid = StackInfo.isFluidDisplayItem(stack) ? StackInfo.getFluid(stack) : null;
+            if (fluid == null || fluid.getFluid() == null) {
+                allFluids = false;
+                break;
+            }
+            fluids.add(fluid);
+        }
+        if (allFluids) {
+            List<String> keys = new ArrayList<>(fluids.size());
+            for (FluidStack fluid : fluids) {
+                keys.add(
+                    LookupIds.fluid(
+                        fluid.getFluid()
+                            .getName()));
+            }
+            List<Integer> firstIndexes = SlotCandidates.firstOccurrences(keys);
+            List<FluidStack> accepted = new ArrayList<>(firstIndexes.size());
+            for (int index : firstIndexes) accepted.add(fluids.get(index));
+            return fluidSlot(accepted, positioned.getChance());
+        }
+        // 混合槽（既有物品又有流体展示物）理论上不该出现；按物品处理是为了保住原有候选展开，
+        // 且流体的数量语义与物品 stackSize 不同，混在一起无法安全归并。
+        List<String> keys = new ArrayList<>(present.size());
+        for (ItemStack stack : present) {
             keys.add(itemKey(stack));
         }
         List<Integer> firstIndexes = SlotCandidates.firstOccurrences(keys);
-        if (firstIndexes.isEmpty()) return null;
         List<ItemStack> accepted = new ArrayList<>(firstIndexes.size());
         for (int index : firstIndexes) accepted.add(present.get(index));
         ItemStack first = accepted.get(0);
-        FluidStack fluid = StackInfo.isFluidDisplayItem(first) ? StackInfo.getFluid(first) : null;
-        if (fluid != null && fluid.getFluid() != null) return fluidSlot(fluid, positioned.getChance());
         return itemSlot(accepted, positioned.getChance(), first.stackSize == 0);
     }
 
@@ -209,31 +234,51 @@ final class RecipeCodec {
     }
 
     /**
-     * 构造流体槽位，同样是长度 1 的 any 数组。
+     * 构造流体槽位。
      *
-     * @param fluid  流体栈。
-     * @param chance 概率。
+     * <p>
+     * 与物品槽位同一语义：一个槽位就是「这一格接受下列任意一种」，液体候选同样没有主次之分，
+     * 单候选也是长度 1 的 any 数组。{@code n} 取第一个候选的 mB 数量；流体没有 stackSize，
+     * 因此不写 catalyst。
+     * </p>
+     *
+     * @param accepted 按 fluid id 归并后的候选，第一个的 mB 数量作为槽位数量。
+     * @param chance   概率。
      * @return 槽位。
      */
-    private static Map<String, Object> fluidSlot(FluidStack fluid, int chance) {
+    private static Map<String, Object> fluidSlot(List<FluidStack> accepted, int chance) {
         Map<String, Object> slot = new LinkedHashMap<>();
-        List<Map<String, Object>> any = new ArrayList<>(1);
-        Map<String, Object> candidate = new LinkedHashMap<>();
-        candidate.put(
-            "id",
-            LookupIds.fluid(
-                fluid.getFluid()
-                    .getName()));
-        candidate.put(
-            "name",
-            text(
-                fluid.getFluid()
-                    .getLocalizedName()));
-        any.add(candidate);
-        slot.put("any", any);
-        slot.put("n", fluid.amount);
+        slot.put("any", anyFluidOf(accepted));
+        slot.put("n", accepted.get(0).amount);
         putChance(slot, chance);
+        if (accepted.size() > MAX_CANDIDATES) slot.put("anyTotal", accepted.size());
         return slot;
+    }
+
+    /**
+     * 把流体候选写成 any 数组，最多列 MAX_CANDIDATES 个。
+     *
+     * @param accepted 归并后的候选。
+     * @return 候选条目列表。
+     */
+    private static List<Map<String, Object>> anyFluidOf(List<FluidStack> accepted) {
+        List<Map<String, Object>> any = new ArrayList<>();
+        for (int index = 0; index < accepted.size() && index < MAX_CANDIDATES; index++) {
+            FluidStack fluid = accepted.get(index);
+            Map<String, Object> candidate = new LinkedHashMap<>();
+            candidate.put(
+                "id",
+                LookupIds.fluid(
+                    fluid.getFluid()
+                        .getName()));
+            candidate.put(
+                "name",
+                text(
+                    fluid.getFluid()
+                        .getLocalizedName()));
+            any.add(candidate);
+        }
+        return any;
     }
 
     /**
