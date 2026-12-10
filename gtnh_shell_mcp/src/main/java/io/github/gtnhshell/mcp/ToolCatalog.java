@@ -197,17 +197,33 @@ public final class ToolCatalog {
         probeProperties.put("x", boundedInteger("方块 x，仅在省略 target 时使用。", -30000000, 30000000));
         probeProperties.put("y", boundedInteger("方块 y，仅在省略 target 时使用。", -1000, 1000));
         probeProperties.put("z", boundedInteger("方块 z，仅在省略 target 时使用。", -30000000, 30000000));
-        probeProperties.put("depth", property("string", "summary | standard | full，默认 standard。", 16));
+        probeProperties.put(
+            "depth",
+            property(
+                "string",
+                "summary | standard | full，默认 standard；summary 只给统计；standard 给全部字段；full 目前与 standard 输出相同，保留给将来的排错字段，尚无可用的额外内容。",
+                64));
         result.add(
             new ToolDefinition(
                 RUN_PROBE_TOOL,
-                "探测一个方块：结构（槽位角色、上限、流体罐）、内容、机器配置与运行状态（阶段、进度、当前配方、检查结果、停机原因）。只读。coverage 字段表示了解程度：gt_multiblock | gt_single | inventory | unknown。没有批量版本；先 run_list_bindings 看全，再对关键机器逐个 probe，depth=summary 只回种类与总数，最省体积。",
+                "探测一个方块：结构（槽位角色、上限、流体罐）、内容、机器配置与运行状态（阶段、进度、当前配方、检查结果、停机原因）。只读。输出字段：target / block / coverage / tier / facing / owner / slots / contents / emptySlots / energy / config / state。"
+                    + "config.circuit 三态：没有 config 键 = 不支持电路槽；circuit 0 = 支持但空着；circuit N = 已配置。真实电路物品要看 contents。"
+                    + "contents 只列非空槽；空槽看 emptySlots（slots 里声明过但 contents 里没有的槽位键）。"
+                    + "depth 的 summary 只给统计；standard 给全部字段；full 目前与 standard 输出相同，保留给将来的排错字段，尚无可用的额外内容。"
+                    + "coverage 四值含义：gt_single 单方块机器 / gt_multiblock 多方块 / inventory 普通容器 / unknown 不认识。"
+                    + "state 里是 phase / progress{now,total} / recipe / shutdown。"
+                    + "没有批量版本；先 run_list_bindings 看全，再对关键机器逐个 probe，depth=summary 只回种类与总数，最省体积。",
                 schema(probeProperties, Collections.singletonList("console"))));
         Map<String, Object> listProperties = new LinkedHashMap<>();
         listProperties.put("console", property("string", "库存读取所用的控制台令牌（UUID）。", 64));
         listProperties
             .put("target", property("string", "all（默认）| bindings | ae | 绑定 id。all/bindings 是目录视图，其余是明细视图。", 64));
-        listProperties.put("channel", property("string", "item | fluid | all，默认 all。", 8));
+        listProperties.put(
+            "channel",
+            property(
+                "string",
+                "item | fluid | all，默认 all；channel=fluid 时 items 与 itemsTruncated 两个键整个不出现（不是空数组），channel=item 时 fluids 与 fluidsTruncated 同理；目录视图下非选中通道的 itemsTotal/itemsKinds/itemsCount（或 fluidsTotal/fluidsKinds/fluidsCount）也不出现。",
+                256));
         listProperties.put("merge", property("boolean", "是否合并跨槽的同种物品，默认 true。", 0));
         listProperties.put("nbt", property("boolean", "是否按 NBT token 拆分条目，默认 false。", 0));
         listProperties.put("offset", boundedInteger("条目偏移，仅明细视图。", 0, 1_000_000));
@@ -215,7 +231,9 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_LIST_ITEMS_TOOL,
-                "浏览库存。target=all|bindings 每个来源一行（只给种类与总数）；target=ae 或绑定 id 给出该来源的物品与流体，分页。用来看大概；找具体物品请用 run_find_items。想一次看多个来源里同一样东西，用 run_find_items 的 queries。只读。",
+                "浏览库存。target=all|bindings 每个来源一行（只给种类与总数）；target=ae 或绑定 id 给出该来源的物品与流体，分页。用来看大概；找具体物品请用 run_find_items。想一次看多个来源里同一样东西，用 run_find_items 的 queries。"
+                    + "channel=fluid 时 items 与 itemsTruncated 两个键整个不出现（不是空数组），channel=item 时 fluids 与 fluidsTruncated 同理。"
+                    + "数量字段可能是数字，也可能是带 k/M/G/T/P/E 后缀的字符串（例如 4.50P、2304）；不要只按纯数字解析，统一按字符串读取，否则遇到后缀会得到 NaN。只读。",
                 schema(listProperties, Collections.singletonList("console"))));
         Map<String, Object> findProperties = new LinkedHashMap<>();
         findProperties.put("console", property("string", "检索所用的控制台令牌（UUID）。", 64));
@@ -231,7 +249,12 @@ public final class ToolCatalog {
                 "一次查多个搜索词或契约 id 的数组，与 query 二选一，最多 32 个；结果合并成一张表。matched 是合并去重后的 id 数（不等于各项之和），matchedByQuery 是每个词各自命中的 id，offset/limit 作用于合并表。",
                 MAX_QUERIES));
         findProperties.put("target", property("string", "all（默认）| bindings | ae | 绑定 id。", 64));
-        findProperties.put("channel", property("string", "item | fluid | all，默认 all。", 8));
+        findProperties.put(
+            "channel",
+            property(
+                "string",
+                "item | fluid | all，默认 all；channel=fluid 时 items 与 itemsTruncated 两个键整个不出现（不是空数组），channel=item 时 fluids 与 fluidsTruncated 同理；目录视图下非选中通道的 itemsTotal/itemsKinds/itemsCount（或 fluidsTotal/fluidsKinds/fluidsCount）也不出现。",
+                256));
         findProperties.put("merge", property("boolean", "是否合并跨槽的同种物品，默认 true。", 0));
         findProperties.put("nbt", property("boolean", "是否按 NBT token 拆分条目，默认 false。", 0));
         findProperties.put("offset", boundedInteger("条目偏移。", 0, 1_000_000));
@@ -240,7 +263,9 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_FIND_ITEMS_TOOL,
-                "查物品在哪、有多少，覆盖全部绑定方块与 ME 网络。批量核对多个原料用 queries（最多 32 个），一次查完，不要一个个查。建议直接传契约 id（item:… / fluid:…）做精确匹配，传名字会模糊命中多个同名变体；名字匹配可用 @模组、$矿词、r/正则/。返回 matched / found / returned 与逐物品来源计数，matched 很大时请缩小查询。这是「X 在哪」的默认工具。只读。",
+                "查物品在哪、有多少，覆盖全部绑定方块与 ME 网络。批量核对多个原料用 queries（最多 32 个），一次查完，不要一个个查。建议直接传契约 id（item:… / fluid:…）做精确匹配，传名字会模糊命中多个同名变体；名字匹配可用 @模组、$矿词、r/正则/。返回 matched / found / returned 与逐物品来源计数，matched 很大时请缩小查询。这是「X 在哪」的默认工具。"
+                    + "channel=fluid 时 items 与 itemsTruncated 两个键整个不出现（不是空数组），channel=item 时 fluids 与 fluidsTruncated 同理。"
+                    + "数量字段可能是数字，也可能是带 k/M/G/T/P/E 后缀的字符串（例如 4.50P、2304）；不要只按纯数字解析，统一按字符串读取，否则遇到后缀会得到 NaN。只读。",
                 schema(findProperties, Collections.singletonList("console"))));
         Map<String, Object> moveProperties = new LinkedHashMap<>();
         moveProperties.put("console", property("string", "搬运所用的控制台令牌（UUID）。", 64));
