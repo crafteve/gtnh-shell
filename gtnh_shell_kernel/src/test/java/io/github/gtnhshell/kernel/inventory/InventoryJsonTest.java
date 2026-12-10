@@ -1,8 +1,10 @@
 package io.github.gtnhshell.kernel.inventory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -102,5 +104,65 @@ class InventoryJsonTest {
                 .getAsJsonObject()
                 .get("amount")
                 .getAsString());
+    }
+
+    @Test
+    void itemAndFluidPaginationAreReportedSeparately() {
+        List<InventoryEntry> items = new ArrayList<>();
+        for (int index = 0; index < 51; index++) {
+            items.add(new InventoryEntry("item:test:item_" + index, "物品" + index, 1, null, List.of()));
+        }
+        InventorySource big = new InventorySource(
+            "b-1",
+            "箱子",
+            true,
+            items,
+            List.of(new InventoryEntry("fluid:nitrogen", "氮", 1000, null, List.of())));
+
+        JsonObject all = InventoryJson.detail("b-1", "all", big, 0, 50);
+        assertTrue(
+            all.get("itemsTruncated")
+                .getAsBoolean());
+        assertFalse(
+            all.get("fluidsTruncated")
+                .getAsBoolean());
+        assertFalse(all.has("truncated"));
+
+        JsonObject itemOnly = InventoryJson.detail("b-1", "item", big, 0, 50);
+        assertTrue(itemOnly.has("itemsTruncated"));
+        assertFalse(itemOnly.has("fluidsTruncated"));
+
+        JsonObject fluidOnly = InventoryJson.detail("b-1", "fluid", big, 0, 50);
+        assertFalse(fluidOnly.has("itemsTruncated"));
+        assertTrue(fluidOnly.has("fluidsTruncated"));
+    }
+
+    @Test
+    void directoryAndFindUseTheirOwnTruncatedNames() {
+        InventorySource first = new InventorySource(
+            "b-1",
+            "箱子-1",
+            true,
+            List.of(new InventoryEntry("item:test:a", "甲", 1, null, List.of())),
+            List.of());
+        InventorySource second = new InventorySource(
+            "b-2",
+            "箱子-2",
+            true,
+            List.of(new InventoryEntry("item:test:b", "乙", 1, null, List.of())),
+            List.of());
+        List<InventorySource> sources = List.of(first, second);
+
+        JsonObject directory = InventoryJson.directory("all", "all", sources, 0, 1, List.of());
+        assertTrue(
+            directory.get("sourcesTruncated")
+                .getAsBoolean());
+        assertFalse(directory.has("truncated"));
+
+        JsonObject found = InventoryJson.find("测试", 2, sources, List.of("item:test:a", "item:test:b"), "all", 0, 1, 10);
+        assertTrue(
+            found.get("itemsTruncated")
+                .getAsBoolean());
+        assertFalse(found.has("truncated"));
     }
 }

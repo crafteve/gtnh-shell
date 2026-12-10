@@ -62,10 +62,10 @@ public final class InventoryJson {
         root.addProperty("limit", pageLimit);
         root.addProperty("total", sources.size());
         if (to < sources.size()) {
-            root.addProperty("truncated", true);
+            root.addProperty("sourcesTruncated", true);
             root.addProperty("nextOffset", to);
         } else {
-            root.addProperty("truncated", false);
+            root.addProperty("sourcesTruncated", false);
         }
         JsonArray array = new JsonArray();
         for (int index = from; index < to; index++) {
@@ -133,7 +133,6 @@ public final class InventoryJson {
             head.addProperty("loaded", false);
         }
         root.add("source", head);
-        boolean truncated = false;
         if (!"fluid".equals(channel)) {
             Page<InventoryEntry> page = page(source.items(), offset, pageLimit);
             JsonArray items = new JsonArray();
@@ -141,7 +140,7 @@ public final class InventoryJson {
                 items.add(entryJson(entry, true));
             }
             root.add("items", items);
-            truncated |= page.truncated;
+            root.addProperty("itemsTruncated", page.truncated);
         }
         if (!"item".equals(channel)) {
             Page<InventoryEntry> page = page(source.fluids(), offset, pageLimit);
@@ -150,9 +149,8 @@ public final class InventoryJson {
                 fluids.add(entryJson(entry, false));
             }
             root.add("fluids", fluids);
-            truncated |= page.truncated;
+            root.addProperty("fluidsTruncated", page.truncated);
         }
-        root.addProperty("truncated", truncated);
         return root;
     }
 
@@ -265,7 +263,7 @@ public final class InventoryJson {
         root.addProperty("found", distinctIds);
         root.addProperty("returned", to - from);
         root.addProperty("offset", from);
-        root.addProperty("truncated", to < ordered.size());
+        root.addProperty("itemsTruncated", to < ordered.size());
         JsonArray items = new JsonArray();
         for (int index = from; index < to; index++) {
             Found one = ordered.get(index);
