@@ -17,6 +17,7 @@ import net.minecraftforge.fluids.IFluidHandler;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicTank;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
@@ -37,12 +38,16 @@ import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
  *
  * <p>
  * 流体端点的位置是**聚合**的：GT 的 {@code IFluidHandler} 只按液体种类灌装、不暴露罐下标，所以
- * 按罐给步骤没有意义，整端就是一个位置。
+ * 按罐给步骤没有意义，整端就是一个位置。取的时候先走 GT 的 {@code drain}（它只认产物罐），
+ * 不够的部分再从进料罐里补，见 {@link #drainFillable}。
  */
 public final class BlockEndpoint implements IEndpoint {
 
     /** 多方块仓前缀的结束符。 */
     private static final char HATCH_SEPARATOR = ':';
+
+    /** 单方块机器与储罐的整端流体位置键。 */
+    private static final String FLUID_KEY = "fluid";
 
     /** 控制台，用来取世界。 */
     private final TileConsole console;
@@ -142,10 +147,28 @@ public final class BlockEndpoint implements IEndpoint {
     @Override
     public FluidStack takeFluid(MoveRequest request, String key, int amount) {
         Fluid fluid = fluidOf(request.itemId());
-        IFluidHandler handler = handlerOf(key);
-        if (fluid == null || amount <= 0 || handler == null) {
+        if (fluid == null || amount <= 0) {
             return null;
         }
+        IFluidHandler handler = handlerOf(key);
+        FluidStack got = handler == null ? null : drainHandler(handler, fluid, amount);
+        int rest = amount - (got == null ? 0 : got.amount);
+        if (rest <= 0) {
+            return got;
+        }
+        FluidStack extra = drainFillable(key, fluid, rest);
+        if (extra == null) {
+            return got;
+        }
+        if (got == null) {
+            return extra;
+        }
+        got.amount += extra.amount;
+        return got;
+    }
+
+    /** 走 GT 的 {@code drain}：它只认产物罐。 */
+    private static FluidStack drainHandler(IFluidHandler handler, Fluid fluid, int amount) {
         FluidStack wanted = new FluidStack(fluid, amount);
         for (ForgeDirection side : sides()) {
             try {
@@ -158,6 +181,49 @@ public final class BlockEndpoint implements IEndpoint {
             }
         }
         return null;
+    }
+
+    /**
+     * 取单方块机器的进料罐。
+     *
+     * <p>
+     * GT 的 {@code drain} 只认产物罐（单方块机器把 {@code getDrainableStack()} 指到 {@code mFluidOut}），
+     * 进料罐（{@code getFillableStack()} 指到 {@code mFluid}）从接口上取不出来，哪怕罐信息里看得见。
+     * 控制台是玩家的手，所以这里直接改进料罐，与物品槽不走 {@code allowPutStack} 是同一个道理。
+     *
+     * <p>
+     * 只对单方块机器的整端 {@code fluid} 生效，且只认「进料罐与产物罐分开」的机器：储罐这类只有一个罐的，
+     * {@code drain} 本来就能取，不必也不该在这里再动一次。
+     *
+     * @param key    位置键
+     * @param fluid  要取的液体
+     * @param amount 还要取多少
+     * @return 取到的量；进料罐里没有这种液体时为 null
+     */
+    private FluidStack drainFillable(String key, Fluid fluid, int amount) {
+        if (!FLUID_KEY.equals(key)) {
+            return null;
+        }
+        MTEBasicTank tank = basicTankOf(tile);
+        if (tank == null || !tank.isDrainableStackSeparate()) {
+            return null;
+        }
+        FluidStack stored = tank.getFillableStack();
+        if (stored == null || stored.amount <= 0 || stored.getFluid() != fluid) {
+            return null;
+        }
+        int drained = Math.min(amount, stored.amount);
+        FluidStack got = stored.copy();
+        got.amount = drained;
+        int left = stored.amount - drained;
+        if (left > 0) {
+            stored.amount = left;
+            tank.setFillableStack(stored);
+        } else {
+            tank.setFillableStack(null);
+        }
+        tank.markDirty();
+        return got;
     }
 
     @Override
@@ -329,6 +395,12 @@ public final class BlockEndpoint implements IEndpoint {
         return null;
     }
 
+    /** 单方块机器的基类：只有它把进料罐与产物罐分开存。 */
+    private static MTEBasicTank basicTankOf(TileEntity tile) {
+        IMetaTileEntity machine = metaOf(tile);
+        return machine instanceof MTEBasicTank tank ? tank : null;
+    }
+
     /** 仓的库存。 */
     private static IInventory inventoryOf(MetaTileEntity hatch) {
         if (hatch == null) {
@@ -348,7 +420,7 @@ public final class BlockEndpoint implements IEndpoint {
         if (tile == null || key == null || key.isEmpty()) {
             return null;
         }
-        if ("fluid".equals(key)) {
+        if (FLUID_KEY.equals(key)) {
             return tile instanceof IFluidHandler handler ? handler : null;
         }
         IMetaTileEntity machine = metaOf(tile);
