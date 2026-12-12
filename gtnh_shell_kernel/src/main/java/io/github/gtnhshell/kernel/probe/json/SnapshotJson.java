@@ -375,14 +375,6 @@ public final class SnapshotJson {
             if (hatch.voltage() != null) {
                 json.addProperty("voltage", hatch.voltage());
             }
-            if (!hatch.missing()
-                .isEmpty()) {
-                JsonArray missing = new JsonArray();
-                for (String tool : hatch.missing()) {
-                    missing.add(new JsonPrimitive(tool));
-                }
-                json.add("missing", missing);
-            }
             if (hatch.autoPull() != null) {
                 JsonObject me = new JsonObject();
                 me.addProperty("autoPull", hatch.autoPull());

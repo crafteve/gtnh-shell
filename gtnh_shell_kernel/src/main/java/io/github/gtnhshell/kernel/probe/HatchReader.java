@@ -71,7 +71,6 @@ public final class HatchReader {
 
         String voltage = hatch instanceof MTETieredMachineBlock ? Tiers.of(((MTETieredMachineBlock) hatch).mTier)
             : null;
-        List<String> missing = missingTools(hatch);
         Boolean autoPull = hatch instanceof MTEHatchInputBusME ? Reflect.boolField(hatch, "autoPullItemList") : null;
         int x = tile == null ? 0 : tile.xCoord;
         int y = tile == null ? 0 : tile.yCoord;
@@ -86,7 +85,6 @@ public final class HatchReader {
             new Slots(groups, null, null),
             contents,
             voltage,
-            missing,
             autoPull);
     }
 
@@ -135,30 +133,4 @@ public final class HatchReader {
         return base instanceof TileEntity ? (TileEntity) base : null;
     }
 
-    /**
-     * 维修仓缺哪些工具。
-     *
-     * @param hatch 仓
-     * @return 缺的工具 id 列表；不是维修仓时为空
-     */
-    static List<String> missingTools(IMetaTileEntity hatch) {
-        List<String> missing = new ArrayList<>();
-        if (hatch instanceof MTEHatchMaintenance) {
-            addMissing(missing, hatch, "mWrench", "wrench");
-            addMissing(missing, hatch, "mScrewdriver", "screwdriver");
-            addMissing(missing, hatch, "mSoftMallet", "soft_mallet");
-            addMissing(missing, hatch, "mHardHammer", "hard_hammer");
-            addMissing(missing, hatch, "mSolderingTool", "soldering_tool");
-            addMissing(missing, hatch, "mCrowbar", "crowbar");
-        }
-        return missing;
-    }
-
-    /** 缺了就记一笔。 */
-    private static void addMissing(List<String> missing, Object target, String field, String label) {
-        Boolean present = Reflect.boolField(target, field);
-        if (Boolean.FALSE.equals(present)) {
-            missing.add(label);
-        }
-    }
 }

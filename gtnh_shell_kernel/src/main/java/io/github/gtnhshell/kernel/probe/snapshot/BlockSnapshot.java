@@ -111,11 +111,10 @@ public record BlockSnapshot(Target target, BlockInfo block, Coverage coverage, S
      * @param slots    槽位结构
      * @param contents 内容
      * @param voltage  电压等级
-     * @param missing  缺的工具
      * @param autoPull ME 仓是否自动拉料
      */
     public record Hatch(String id, int x, int y, int z, String kind, String name, Slots slots,
-        Map<String, Content> contents, String voltage, List<String> missing, Boolean autoPull) {}
+        Map<String, Content> contents, String voltage, Boolean autoPull) {}
 
     /** 容器统计。 */
     public record Summary(int kinds, int total) {}

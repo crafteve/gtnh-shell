@@ -144,11 +144,16 @@ public final class MultiBlockReader {
         }
         Integer efficiency = Reflect.intField(machine, "mEfficiency");
         Integer pollution = Reflect.intField(machine, "mPollution");
+        // 维护状态读控制器自己的六个开关。维修仓上的同名开关只表示「这个仓用工具修过」，
+        // 机器没毛病时它照样是 false，按仓读会把正常机器报成六个工具全缺。
         List<String> maintenance = new ArrayList<>();
-        if (machine.mMaintenanceHatches != null) {
-            for (IMetaTileEntity hatch : machine.mMaintenanceHatches) {
-                maintenance.addAll(HatchReader.missingTools(hatch));
-            }
+        if (machine.shouldCheckMaintenance()) {
+            addMissing(maintenance, machine.mWrench, "wrench");
+            addMissing(maintenance, machine.mScrewdriver, "screwdriver");
+            addMissing(maintenance, machine.mSoftMallet, "soft_mallet");
+            addMissing(maintenance, machine.mHardHammer, "hard_hammer");
+            addMissing(maintenance, machine.mSolderingTool, "soldering_tool");
+            addMissing(maintenance, machine.mCrowbar, "crowbar");
         }
         String phase = MachinePhase.of(check, now == null ? 0 : now, total == null ? 0 : total);
         return new State(
@@ -193,4 +198,16 @@ public final class MultiBlockReader {
             Reflect.boolField(machine, "mLockedToSingleRecipe"));
     }
 
+    /**
+     * 缺了就记一笔。
+     *
+     * @param missing 缺的工具列表
+     * @param fixed   这项修好了没有
+     * @param tool    工具 id
+     */
+    private static void addMissing(List<String> missing, boolean fixed, String tool) {
+        if (!fixed) {
+            missing.add(tool);
+        }
+    }
 }

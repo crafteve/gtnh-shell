@@ -92,7 +92,6 @@ class SnapshotJsonTest {
             hatchSlots,
             Map.of("0", Content.item("item:test:a", "甲", 1)),
             null,
-            List.of(),
             null);
         JsonObject json = json(snapshot(null, null, Map.of(), List.of(hatch)));
         JsonArray empty = json.getAsJsonArray("hatches")

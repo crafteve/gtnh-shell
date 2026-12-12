@@ -2,6 +2,7 @@
 
 ## kernel
 
+- [2026-12-13 00:24] 修好「正常机器被报成六个工具全缺」：GT 维修仓的六个开关是「刚用工具修过」的一次性信号，`checkMaintenance()` 转给控制器后立刻清零，按仓读必然全缺；改成读控制器自己的维修开关，且只在这台机器做维护检查（`shouldCheckMaintenance()`）时读。仓级的 `missing` 字段随之删除。
 - [2026-12-12 22:13] 修好储物抽屉这类容器读到的物品永远只有 64 个：`IInventory` 按物品栈报数会被 `getMaxStackSize()` 截断，读取时改用抽屉自己的 `getDrawerCount()` / `getDrawer(i).getStoredItemCount()` 校正真实数量；压缩抽屉一格背后是多个子抽屉、口径对不上，这时不认，仍按原读数报。探库存、探方块内容、搬运视图三处同源生效。
 - [2026-12-12 21:56] 修好单方块机器的进料罐抽不出来：GT 的 `drain` 只认产物罐（`mFluidOut`），取液时先走 `drain`、不够的部分再从 `getFillableStack()` 补，与物品槽不走 `allowPutStack` 同一个口径；搬运与清场一起生效，储罐这类单罐方块仍走原路。
 - [2026-12-10 11:40] 值守收产物终态与取消回执新增 `inputs`（输入侧快照，最多 20 种，超出给 inputsTruncated 与 inputsTotal），用于分辨「料用完了」还是「机器卡住」。
