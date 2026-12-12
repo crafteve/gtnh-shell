@@ -79,7 +79,7 @@ public final class BlockReader {
             IInventory inventory = (IInventory) tile;
             total = inventory.getSizeInventory();
             limit = SlotReader.limitOf(inventory);
-            SlotReader.readItems(inventory, 0, total, contents);
+            SlotReader.readItems(tile, inventory, 0, total, contents);
         }
         List<FluidTankInfo> tanks = SlotReader.tanksOf(tile);
         if (!tanks.isEmpty()) {

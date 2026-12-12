@@ -56,7 +56,7 @@ public final class HatchReader {
             if (group != null) {
                 groups.add(group);
             }
-            SlotReader.readItems(inventory, 0, size, contents);
+            SlotReader.readItems(tile, inventory, 0, size, contents);
         }
 
         List<FluidTankInfo> tanks = SlotReader.tanksOf(tile);

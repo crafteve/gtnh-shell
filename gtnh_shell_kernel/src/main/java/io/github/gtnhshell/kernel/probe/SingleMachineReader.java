@@ -54,8 +54,8 @@ public final class SingleMachineReader {
         add(groups, SlotReader.itemGroup("output", outputStart, outputCount, limit));
 
         Map<String, Content> contents = new LinkedHashMap<>();
-        SlotReader.readItems(inventory, inputStart, inputCount, contents);
-        SlotReader.readItems(inventory, outputStart, outputCount, contents);
+        SlotReader.readItems(tile, inventory, inputStart, inputCount, contents);
+        SlotReader.readItems(tile, inventory, outputStart, outputCount, contents);
 
         List<FluidTankInfo> tanks = SlotReader.tanksOf(tile);
         if (!tanks.isEmpty()) {

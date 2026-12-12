@@ -70,21 +70,28 @@ public final class SlotReader {
     /**
      * 读一段物品槽的内容。
      *
+     * <p>
+     * 储物抽屉这类容器只肯按物品栈报数（最多 64），真实数量要问抽屉自己做校正，见
+     * {@link DrawerReader}。
+     *
+     * @param tile      方块实体，用来问抽屉的真实数量
      * @param inventory 容器
      * @param start     起始槽号
      * @param count     槽位数量
      * @param out       写入目标
      */
-    public static void readItems(IInventory inventory, int start, int count, Map<String, Content> out) {
+    public static void readItems(TileEntity tile, IInventory inventory, int start, int count,
+        Map<String, Content> out) {
         if (inventory == null) {
             return;
         }
+        long[] counts = DrawerReader.counts(tile, inventory.getSizeInventory());
         for (int index = start; index < start + count; index++) {
             try {
                 if (index < 0 || index >= inventory.getSizeInventory()) {
                     continue;
                 }
-                Content content = Stacks.item(inventory.getStackInSlot(index));
+                Content content = DrawerReader.truth(counts, index, Stacks.item(inventory.getStackInSlot(index)));
                 if (content != null) {
                     out.put(String.valueOf(index), content);
                 }

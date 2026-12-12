@@ -23,6 +23,7 @@ import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
 import gregtech.common.tileentities.machines.MTEHatchInputBusME;
 import gregtech.common.tileentities.machines.MTEHatchInputME;
 import io.github.gtnhshell.kernel.identity.HatchIds;
+import io.github.gtnhshell.kernel.probe.DrawerReader;
 import io.github.gtnhshell.kernel.probe.HatchOrder;
 import io.github.gtnhshell.kernel.probe.Stacks;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
@@ -180,6 +181,8 @@ public final class MachineSlots {
             return slots;
         }
         if (tile instanceof IInventory inventory) {
+            // 抽屉这类容器按物品栈报数会截到 64，真实数量问它自己的抽屉接口。
+            long[] counts = DrawerReader.counts(tile, inventory.getSizeInventory());
             for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
                 slots.add(
                     new ItemSlot(
@@ -187,7 +190,7 @@ public final class MachineSlots {
                         true,
                         true,
                         false,
-                        contentOf(inventory, slot),
+                        DrawerReader.truth(counts, slot, contentOf(inventory, slot)),
                         limitOf(inventory)));
             }
         }
