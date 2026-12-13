@@ -211,7 +211,11 @@ public final class ToolCatalog {
                     + "contents 只列非空槽；空槽看 emptySlots（slots 里声明过但 contents 里没有的槽位键）。"
                     + "depth 的 summary 只给统计；standard 给全部字段；full 目前与 standard 输出相同，保留给将来的排错字段，尚无可用的额外内容。"
                     + "coverage 四值含义：gt_single 单方块机器 / gt_multiblock 多方块 / inventory 普通容器 / unknown 不认识。"
-                    + "state 里是 phase / progress{now,total} / recipe / shutdown。"
+                    + "state 里是 phase / progress{now,total} / recipe / check / shutdown，后两个是不同字段：check 是「这一轮为什么没做」（机器还在），shutdown 是「已被强制停机」（如 power_loss / structure_incomplete / no_repair）。"
+                    + "check 原样取 GT 的检查结果 id（如 success / no_recipe / insufficient_power / item_output_full），不翻译也不带参数：缺多少 EU、缺哪种催化剂这类细节不会出现在这里，要结合 contents 与 recipe 自己推。"
+                    + "单方块机器没有这个字段，check 恒为 null，只能靠 progress 判断在不在跑。"
+                    + "check 是开放集合：GT 与各附属模组都可能注册新 id，内核不做白名单、原样抛出。不要按固定枚举判断，遇到不认识的值按 idle 处理并照原样展示。"
+                    + "phase 只有三条规则：success 或有进度 = running；check 以 _output_full 结尾或以 insufficient_ 开头 = blocked；其余（含 no_recipe、no_water、missing_item 这类等料）= idle。"
                     + "没有批量版本；先 run_list_bindings 看全，再对关键机器逐个 probe，depth=summary 只回种类与总数，最省体积。",
                 schema(probeProperties, Collections.singletonList("console"))));
         Map<String, Object> listProperties = new LinkedHashMap<>();
@@ -325,7 +329,8 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_COLLECT_TOOL,
-                "值守收产物：机器还在跑就一直盯输出，有东西就搬到 ME 网络或绑定容器，直到机器停住。机器运行中也能调用，这是它和 run_clean 的分工。每步先读输出、搬空后才看机器状态，所以输出满导致的停不会被误判成故障。返回 {state, reason, rounds, collected, unexpected, machine, stepCount, steps}：collected 是按 id 汇总的已收清单，unexpected 是 expect 名单外的产物。超过两秒会回 running + 工单号，用 job_status 查进度与已收清单。数量只记账，不按数量结束。",
+                "值守收产物：机器还在跑就一直盯输出，有东西就搬到 ME 网络或绑定容器，直到机器停住。机器运行中也能调用，这是它和 run_clean 的分工。每步先读输出、搬空后才看机器状态，所以输出满导致的停不会被误判成故障。返回 {state, reason, rounds, collected, unexpected, machine, stepCount, steps}：collected 是按 id 汇总的已收清单，unexpected 是 expect 名单外的产物。超过两秒会回 running + 工单号，用 job_status 查进度与已收清单。数量只记账，不按数量结束。"
+                    + "machine.check 的口径与 run_probe 相同：单方块恒为 null，取值是开放集合（GT 与附属模组都能加新 id），不认识的值按 idle 看，不要当固定枚举。",
                 schema(collectProperties, java.util.Arrays.asList("console", "target")),
                 false));
         return result;
