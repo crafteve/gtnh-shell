@@ -174,7 +174,6 @@ public final class McpEndpoint implements AutoCloseable {
                     McpSchema.ServerCapabilities.builder()
                         .tools(false)
                         .build())
-                .instructions("只读 GTNH 查询。组合结果前先检查世界会话与快照新鲜度。")
                 .validateToolInputs(true)
                 .strictToolNameValidation(true);
             for (ToolDefinition definition : definitions) {

@@ -50,25 +50,19 @@ public final class ToolCatalog {
     /** 用途查询工具名。 */
     public static final String SEARCH_USAGES_TOOL = "search_usages";
 
-    /**
-     * 配方类工具共用的说明：讲清摘要与明细的分工，以及「判死」前必须看到什么。
-     *
-     * <p>
-     * 摘要只给类型清单，不给 type 时手上没有任何配方内容，此时下的「能不能造」结论没有依据。
-     * 判死必须锁定 type、翻页到 nextOffset 消失、确认 recipesTruncated 为 false；
-     * 一条配方只有每个输入都不可行才不通，所有配方都不通才算断；写「断」之前先搜同名变体。
-     * 机器与槽位候选也要讲清：machines 只是配方允许的类型，any 候选只表示配方接受、不代表库存。
-     * </p>
-     */
-    private static final String RECIPE_DESCRIPTION = "摘要模式只给类型清单（type、category、recipeTotal、machineTotal），不给配方内容。"
+    /** 合成和用途共用查询规则，不共用断供判断。 */
+    private static final String LOOKUP_DESCRIPTION = "摘要默认只给类型清单（type、category、recipeTotal、machineTotal）。"
         + "要看配方必须锁定 type 并翻页，直到 nextOffset 消失、recipesTruncated 为 false。"
-        + "摘要不带 type 时只能说「有哪些类型、各多少条」，不能据此说「造不出来」。"
-        + "判一条配方不通：它的每个输入都不可行；catalyst 槽不消耗，但机器上仍需该物品存在。"
-        + "判断断供：该物品全部配方都不通，并且已搜过同名变体——先 search_items 搜中文名，再按「普通件、贴片件、晶圆直做」等路线筛出同功能件，逐个查配方。"
+        + "catalyst 槽不消耗，但机器上仍需该物品存在。"
         + "machines 是这条配方允许的机器类型，不代表世界里已绑定；实际可用机器用 run_list_bindings + run_probe 确认，未绑定视为不可用。"
         + "槽位 any 数组里任意一个候选都能满足这一格，候选无主次；any 最多 16 个，anyTotal 是截断前总数，顺序为 NEI 首次出现顺序；同一槽的候选视为同数量、同性质。"
         + "any 里的候选只表示「配方接受它」，不代表你手上或网络里有。"
         + "批量 targets 时每个目标各自处理，返回 {results: [...]}，与单目标同形状；单个目标失败只让该项带 error。只读。";
+
+    /** 只有合成查询能用来判断原料断供。 */
+    private static final String RECIPE_DESCRIPTION = "不能仅凭摘要判断造不出来。任一必需槽的全部候选均不可行，则该配方不可行。" + "候选被截断时不能据此排除该槽。"
+        + "判断断供：该物品全部配方都不通，并且已搜过同名变体——先 search_items 搜中文名，再按「普通件、贴片件、晶圆直做」等路线筛出同功能件，逐个查配方。"
+        + LOOKUP_DESCRIPTION;
 
     /** 配方批量查询最多几个目标。 */
     private static final int MAX_TARGETS = 16;
@@ -163,7 +157,7 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 SEARCH_USAGES_TOOL,
-                "查 NEI 用途（这个物品用来做什么）。" + RECIPE_DESCRIPTION,
+                "查 NEI 用途（这个物品用来做什么）。" + LOOKUP_DESCRIPTION,
                 schema(recipeProperties, Collections.emptyList())));
         Map<String, Object> consoleProperties = new LinkedHashMap<>();
         consoleProperties.put("console", property("string", "控制台令牌（UUID），右键工厂控制台方块可复制到剪贴板。", 64));
@@ -184,7 +178,8 @@ public final class ToolCatalog {
             new ToolDefinition(
                 JOB_CANCEL_TOOL,
                 "取消一张工单。已经结束的工单会返回它的终态。",
-                schema(jobProperties, java.util.Arrays.asList("console", "job"))));
+                schema(jobProperties, java.util.Arrays.asList("console", "job")),
+                false));
         result.add(
             new ToolDefinition(
                 JOB_LIST_TOOL,

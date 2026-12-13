@@ -14,6 +14,7 @@
 
 ## mcp
 
+- [2026-12-13 20:50] 移除服务级只读声明，将 `job_cancel` 标为非只读，修正必需槽不可行的判断说明，并从 `search_usages` 移除断供判断。
 - [2026-12-13 10:50] `run_probe` 与 `run_collect` 的主描述补 `check` 口径：与 `shutdown` 是两个字段、单方块恒为 null、取值是开放集合（不认识按 idle 看）、不带参数；docs/02 的 `check` 常见值表补齐并加说明，docs/04 的 stalled 读法同步。
 - [2026-12-10 20:06] 流体槽位改为与物品一致的平级多选 `any` / `anyTotal`，`n` 取 FluidStack.amount；同一槽的流体候选无主次，按 fluid id 去重。
 - [2026-12-10 20:06] 工具说明与教程补齐 run_probe 输出字段、库存 `channel` 整键省略与数量字符串口径。
