@@ -1,4 +1,4 @@
-# 未发布（kernel-0.0.4 / mcp-0.0.6）
+# 未发布（kernel-0.0.5 / mcp-0.0.7）
 
 ## kernel
 
@@ -14,6 +14,7 @@
 
 ## mcp
 
+- [2026-12-13 10:50] `run_probe` 与 `run_collect` 的主描述补 `check` 口径：与 `shutdown` 是两个字段、单方块恒为 null、取值是开放集合（不认识按 idle 看）、不带参数；docs/02 的 `check` 常见值表补齐并加说明，docs/04 的 stalled 读法同步。
 - [2026-12-10 20:06] 流体槽位改为与物品一致的平级多选 `any` / `anyTotal`，`n` 取 FluidStack.amount；同一槽的流体候选无主次，按 fluid id 去重。
 - [2026-12-10 20:06] 工具说明与教程补齐 run_probe 输出字段、库存 `channel` 整键省略与数量字符串口径。
 - [2026-12-10 18:57] 配方查询返回统一包 `results`：单目标与批量同形状；批量逐项容错，坏目标只让该项带 `error`。摘要补 `groupTotal`，`recipeCount`/`machineCount` 改 `recipeTotal`/`machineTotal`，三处 `truncated` 改名为 `groupsTruncated` / `previewsTruncated` / `recipesTruncated`。
