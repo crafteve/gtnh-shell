@@ -81,6 +81,20 @@ class BindingTableTest {
     }
 
     @Test
+    void removingOneDimensionKeepsSameCoordinatesInAnother() {
+        BindingTable table = new BindingTable();
+        Binding overworld = new Binding("b-1", 0, 1, 64, 3);
+        Binding nether = new Binding("b-2", -1, 1, 64, 3);
+        assertTrue(table.add(overworld));
+        assertTrue(table.add(nether));
+
+        assertEquals(nether, table.removeAt(-1, 1, 64, 3));
+        assertEquals(overworld, table.at(0, 1, 64, 3));
+        assertNull(table.at(-1, 1, 64, 3));
+        assertEquals(1, table.size());
+    }
+
+    @Test
     void fullTableRejectsNewBindings() {
         BindingTable table = new BindingTable();
         for (int i = 0; i < BindingTable.MAX_BINDINGS; i++) {
