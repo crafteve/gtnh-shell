@@ -134,9 +134,10 @@
 | `source_increased` | 清场过程中来源数量变多（外部补料） |
 | `unexpected_output` | 值守收产物：`expect` 一笔都没命中 |
 | `machine_missing` | 值守收产物：目标机器不在了；精确码在 `detail` |
-| `dimension_mismatch` | 绑定与控制台不在同一维度 |
-| `unloaded` | 目标区块未加载 |
+| `unloaded` | 目标世界或区块未加载（不自动加载） |
 | `internal_error` | 操作器抛异常 |
+
+绑定与操作不要求目标与控制台在同一维度：每个绑定按自己记录的维度取服务端已经加载的世界，未加载时返回 `unloaded`，不自动加载世界或区块。旧码 `dimension_mismatch` 已停用。
 
 ## 状态
 
