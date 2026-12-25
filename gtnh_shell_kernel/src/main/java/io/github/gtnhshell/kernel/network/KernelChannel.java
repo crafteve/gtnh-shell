@@ -18,8 +18,8 @@ public final class KernelChannel {
     /** 通道名，与模组 id 相同。 */
     public static final String NAME = "gtnh_shell_kernel";
 
-    /** 协议版本；包结构变化时加一，两端不一致由收包方拒绝。 */
-    public static final int VERSION = 2;
+    /** 协议版本；包结构或消息类型变化时加一，两端不一致由收包方拒绝。 */
+    public static final int VERSION = 3;
 
     /** 请求包的判别号。 */
     public static final int ID_REQUEST = 0;
@@ -29,6 +29,12 @@ public final class KernelChannel {
 
     /** 结果包的判别号。 */
     public static final int ID_RESULT = 2;
+
+    /** 绑定杖快照查询包（客户端发往服务端）的判别号。 */
+    public static final int ID_WAND_QUERY = 3;
+
+    /** 绑定杖快照包（服务端发往客户端）的判别号。 */
+    public static final int ID_WAND_STATE = 4;
 
     /** 实际通道；注册之前为 null。 */
     private static SimpleNetworkWrapper channel;

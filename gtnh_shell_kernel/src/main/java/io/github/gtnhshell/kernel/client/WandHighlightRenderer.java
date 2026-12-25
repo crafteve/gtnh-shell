@@ -1,6 +1,7 @@
 package io.github.gtnhshell.kernel.client;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import net.minecraft.client.Minecraft;
@@ -9,7 +10,6 @@ import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 
@@ -17,20 +17,20 @@ import org.lwjgl.opengl.GL11;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import io.github.gtnhshell.kernel.console.Binding;
-import io.github.gtnhshell.kernel.console.TileConsole;
 import io.github.gtnhshell.kernel.wand.ItemBindingWand;
 import io.github.gtnhshell.kernel.wand.WandBinder;
+import io.github.gtnhshell.kernel.wand.WandState;
+import io.github.gtnhshell.kernel.wand.WandStateCache;
 
 /**
- * 手持绑定杖时，把配对控制台与它绑定的目标画成六面半透明绿色块。
+ * 手持绑定杖时，把它在当前维度绑定的目标画成六面半透明绿色块。
  *
  * <p>
- * 每帧只做三件事：取一次表、比一次版本号、调一次显示列表；顶点只在表变化时烘焙。
- * 顶点相对控制台坐标烘焙，镜头移动不会触发重建。
+ * 数据来自服务端同步的配对控制台快照，不要求控制台与玩家在同一维度：快照里取玩家当前维度的绑定，
+ * 顶点仍相对控制台坐标烘焙，镜头移动不会触发重建。
  *
  * <p>
- * 这里刻意不缓存 {@code TileConsole} 引用：每帧现查，控制台区块卸载或被挖当下就画不出来，
- * 重新加载当下又恢复，不需要任何失效通知。
+ * 每帧只比较快照与当前维度，只有快照变化或换了维度才重建显示列表；控制台不可用时释放列表。
  */
 public class WandHighlightRenderer {
 
@@ -68,9 +68,7 @@ public class WandHighlightRenderer {
 
     private World cachedWorld;
 
-    private String cachedConsoleId = "";
-
-    private int cachedVersion = -1;
+    private WandState cachedState;
 
     private int cachedDim = Integer.MIN_VALUE;
 
@@ -99,56 +97,46 @@ public class WandHighlightRenderer {
         if (paired == null) {
             return;
         }
-        TileEntity tile = world.getTileEntity(
+        WandState state = WandStateCache.find(
+            paired.getString(WandBinder.KEY_CONSOLE_ID),
+            paired.getInteger(WandBinder.KEY_DIM),
             paired.getInteger(WandBinder.KEY_X),
             paired.getInteger(WandBinder.KEY_Y),
             paired.getInteger(WandBinder.KEY_Z));
-        if (!(tile instanceof TileConsole)) {
+        if (state == null || !state.available()) {
+            if (listId != -1) {
+                release();
+            }
             return;
         }
-        TileConsole console = (TileConsole) tile;
-        String consoleId = paired.getString(WandBinder.KEY_CONSOLE_ID);
-        if (!consoleId.equals(console.consoleId())) {
-            return;
-        }
-        int dim = paired.getInteger(WandBinder.KEY_DIM);
-        if (listId == -1 || !consoleId.equals(cachedConsoleId)
-            || console.bindings()
-                .version() != cachedVersion
-            || dim != cachedDim) {
-            rebuild(dim, console, consoleId);
+        int dim = world.provider.dimensionId;
+        if (listId == -1 || !state.equals(cachedState) || dim != cachedDim) {
+            rebuild(state, dim);
         }
         draw();
     }
 
-    /** 重建显示列表：控制台自身加上当前维度里的全部绑定目标。 */
-    private void rebuild(int dim, TileConsole console, String consoleId) {
+    /** 重建显示列表：只放玩家当前维度里的绑定目标，顶点相对控制台坐标烘焙。 */
+    private void rebuild(WandState state, int dim) {
         release();
-        cachedConsoleId = consoleId;
-        cachedVersion = console.bindings()
-            .version();
+        cachedState = state;
         cachedDim = dim;
-        originX = console.xCoord;
-        originY = console.yCoord;
-        originZ = console.zCoord;
+        originX = state.x();
+        originY = state.y();
+        originZ = state.z();
 
+        List<Binding> visible = state.bindingsIn(dim);
         Set<Long> positions = new HashSet<>();
-        for (Binding binding : console.bindings()
-            .all()) {
-            if (binding.dim() == dim) {
-                positions.add(pack(binding.x(), binding.y(), binding.z()));
-            }
+        for (Binding binding : visible) {
+            positions.add(pack(binding.x(), binding.y(), binding.z()));
         }
 
         listId = GL11.glGenLists(1);
         GL11.glNewList(listId, GL11.GL_COMPILE);
         Tessellator tessellator = Tessellator.instance;
         tessellator.startDrawingQuads();
-        for (Binding binding : console.bindings()
-            .all()) {
-            if (binding.dim() == dim) {
-                drawBox(tessellator, positions, binding.x(), binding.y(), binding.z());
-            }
+        for (Binding binding : visible) {
+            drawBox(tessellator, positions, binding.x(), binding.y(), binding.z());
         }
         tessellator.draw();
         GL11.glEndList();
@@ -204,8 +192,7 @@ public class WandHighlightRenderer {
             GL11.glDeleteLists(listId, 1);
             listId = -1;
         }
-        cachedConsoleId = "";
-        cachedVersion = -1;
+        cachedState = null;
         cachedDim = Integer.MIN_VALUE;
     }
 

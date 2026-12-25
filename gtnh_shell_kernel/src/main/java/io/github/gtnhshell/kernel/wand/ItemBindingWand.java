@@ -2,13 +2,11 @@ package io.github.gtnhshell.kernel.wand;
 
 import java.util.List;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
@@ -88,13 +86,13 @@ public class ItemBindingWand extends Item {
                 BULLET + label(KEY_TOOLTIP_HINT) + ARROW + EnumChatFormatting.GRAY + translate(KEY_TOOLTIP_PAIR_HINT));
             return;
         }
-        World world = Minecraft.getMinecraft().theWorld;
-        TileEntity tile = world == null ? null
-            : world.getTileEntity(
-                paired.getInteger(WandBinder.KEY_X),
-                paired.getInteger(WandBinder.KEY_Y),
-                paired.getInteger(WandBinder.KEY_Z));
-        if (!(tile instanceof TileConsole)) {
+        WandState state = WandStateCache.find(
+            paired.getString(WandBinder.KEY_CONSOLE_ID),
+            paired.getInteger(WandBinder.KEY_DIM),
+            paired.getInteger(WandBinder.KEY_X),
+            paired.getInteger(WandBinder.KEY_Y),
+            paired.getInteger(WandBinder.KEY_Z));
+        if (state == null || !state.available()) {
             lines.add(
                 BULLET + label(KEY_TOOLTIP_CONSOLE)
                     + ARROW
@@ -103,28 +101,27 @@ public class ItemBindingWand extends Item {
             lines.add(BULLET + label(KEY_TOOLTIP_COUNT) + ARROW + DASH);
             return;
         }
-        TileConsole console = (TileConsole) tile;
         lines.add(
             BULLET + label(KEY_TOOLTIP_CONSOLE)
                 + ARROW
                 + EnumChatFormatting.AQUA
-                + TileConsole.shortToken(console.consoleId())
+                + TileConsole.shortToken(state.consoleId())
                 + EnumChatFormatting.DARK_GRAY
                 + " @ "
                 + EnumChatFormatting.YELLOW
-                + paired.getInteger(WandBinder.KEY_DIM)
+                + state.dim()
                 + EnumChatFormatting.DARK_GRAY
                 + " ("
                 + EnumChatFormatting.YELLOW
-                + paired.getInteger(WandBinder.KEY_X)
+                + state.x()
                 + EnumChatFormatting.DARK_GRAY
                 + ","
                 + EnumChatFormatting.YELLOW
-                + paired.getInteger(WandBinder.KEY_Y)
+                + state.y()
                 + EnumChatFormatting.DARK_GRAY
                 + ","
                 + EnumChatFormatting.YELLOW
-                + paired.getInteger(WandBinder.KEY_Z)
+                + state.z()
                 + EnumChatFormatting.DARK_GRAY
                 + ")");
         lines.add(
@@ -133,7 +130,7 @@ public class ItemBindingWand extends Item {
                 + EnumChatFormatting.GREEN
                 + StatCollector.translateToLocalFormatted(
                     KEY_TOOLTIP_COUNT_UNIT,
-                    console.bindings()
+                    state.bindings()
                         .size()));
     }
 

@@ -20,7 +20,11 @@ import io.github.gtnhshell.kernel.network.AcceptMessage;
 import io.github.gtnhshell.kernel.network.KernelChannel;
 import io.github.gtnhshell.kernel.network.RequestMessage;
 import io.github.gtnhshell.kernel.network.ResultMessage;
+import io.github.gtnhshell.kernel.network.WandQueryMessage;
+import io.github.gtnhshell.kernel.network.WandStateMessage;
 import io.github.gtnhshell.kernel.wand.ItemBindingWand;
+import io.github.gtnhshell.kernel.wand.WandQueryHandler;
+import io.github.gtnhshell.kernel.wand.WandStateHandler;
 
 /**
  * 内核入口：注册控制台方块与方块实体，并把渲染交给客户端代理。
@@ -63,6 +67,10 @@ public class KernelMod {
             .registerMessage(AcceptHandler.class, AcceptMessage.class, KernelChannel.ID_ACCEPT, Side.CLIENT);
         KernelChannel.channel()
             .registerMessage(ResultHandler.class, ResultMessage.class, KernelChannel.ID_RESULT, Side.CLIENT);
+        KernelChannel.channel()
+            .registerMessage(WandQueryHandler.class, WandQueryMessage.class, KernelChannel.ID_WAND_QUERY, Side.SERVER);
+        KernelChannel.channel()
+            .registerMessage(WandStateHandler.class, WandStateMessage.class, KernelChannel.ID_WAND_STATE, Side.CLIENT);
         FMLCommonHandler.instance()
             .bus()
             .register(new QueueRegistry());

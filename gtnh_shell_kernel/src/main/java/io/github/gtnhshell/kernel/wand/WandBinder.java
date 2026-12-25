@@ -100,6 +100,7 @@ public final class WandBinder {
         root.setTag(TAG_CONSOLE, tag);
         syncInventory(player);
         say(player, "gtnh_shell_kernel.msg.paired", TileConsole.shortToken(console.consoleId()));
+        updateWandState(player, stack);
     }
 
     /** 右键：目标已在表里就解绑，不在就绑定。 */
@@ -109,7 +110,7 @@ public final class WandBinder {
             say(player, "gtnh_shell_kernel.msg.noConsole");
             return;
         }
-        TileConsole console = liveConsole(paired, ConsoleRegistry.find(paired.getString(KEY_CONSOLE_ID)));
+        TileConsole console = resolveConsole(paired);
         if (console == null) {
             say(player, "gtnh_shell_kernel.msg.consoleMissing");
             return;
@@ -121,6 +122,7 @@ public final class WandBinder {
             String name = console.nameOf(existing);
             console.removeBinding(dim, x, y, z);
             say(player, "gtnh_shell_kernel.msg.unbound", name);
+            updateWandState(player, stack);
             return;
         }
         TileEntity tile = world.getTileEntity(x, y, z);
@@ -139,6 +141,20 @@ public final class WandBinder {
             return;
         }
         say(player, "gtnh_shell_kernel.msg.bound", console.nameOf(binding));
+        updateWandState(player, stack);
+    }
+
+    /**
+     * 按杖上的配对信息找当前仍有效的控制台。
+     *
+     * @param paired 杖上保存的配对信息，可为 null
+     * @return 配对维度、坐标上现役的控制台；对不上或未加载时为 null
+     */
+    static TileConsole resolveConsole(NBTTagCompound paired) {
+        if (paired == null) {
+            return null;
+        }
+        return liveConsole(paired, ConsoleRegistry.find(paired.getString(KEY_CONSOLE_ID)));
     }
 
     /**
@@ -180,6 +196,13 @@ public final class WandBinder {
     private static void syncInventory(EntityPlayer player) {
         if (player instanceof EntityPlayerMP) {
             ((EntityPlayerMP) player).inventoryContainer.detectAndSendChanges();
+        }
+    }
+
+    /** 绑定表变了就主动把最新快照推给操作者，物品提示里的数量无需等下一次轮询。 */
+    private static void updateWandState(EntityPlayer player, ItemStack stack) {
+        if (player instanceof EntityPlayerMP) {
+            WandStateSender.send((EntityPlayerMP) player, stack);
         }
     }
 

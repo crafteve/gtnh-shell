@@ -6,6 +6,7 @@ import net.minecraftforge.client.MinecraftForgeClient;
 import net.minecraftforge.common.MinecraftForge;
 
 import cpw.mods.fml.client.registry.ClientRegistry;
+import cpw.mods.fml.common.FMLCommonHandler;
 import io.github.gtnhshell.kernel.KernelMod;
 import io.github.gtnhshell.kernel.console.TileConsole;
 
@@ -19,6 +20,9 @@ public class ClientProxy extends CommonProxy {
         ClientRegistry.bindTileEntitySpecialRenderer(TileConsole.class, new ConsoleRenderer());
         MinecraftForgeClient.registerItemRenderer(Item.getItemFromBlock(KernelMod.console), new ConsoleItemRenderer());
         MinecraftForge.EVENT_BUS.register(new WandHighlightRenderer());
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new WandStateRequester());
     }
 
     @Override
