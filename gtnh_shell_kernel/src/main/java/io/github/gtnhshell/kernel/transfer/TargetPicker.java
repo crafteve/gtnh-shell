@@ -12,13 +12,15 @@ import io.github.gtnhshell.kernel.ae.ConsoleGrid;
 import io.github.gtnhshell.kernel.console.Binding;
 import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
+import io.github.gtnhshell.kernel.world.WorldFinder;
 
 /**
  * 搬运目标的解析：给一个控制台、一个来源与一个可选目标，给出这次能用的全部目标。
  *
  * <p>
  * 清场与值守收产物共用这一份：显式目标优先，省略时 ME 网络在前、绑定容器按绑定顺序兜底。
- * 目标合法性只在这里判——机器不能作目标、必须与控制台同维度、必须能收东西——调用方不再各写一遍。
+ * 目标合法性只在这里判——机器不能作目标、目标世界与区块必须已加载、必须能收东西——调用方不再各写一遍。
+ * 每个绑定按自己记录的维度找世界，不要求与控制台同维度。
  */
 public final class TargetPicker {
 
@@ -68,9 +70,8 @@ public final class TargetPicker {
      */
     public static Resolved resolve(TileConsole console, String sourceId, String toId) {
         List<Target> targets = new ArrayList<>();
-        World world = console.getWorldObj();
         if (toId != null) {
-            Target target = targetOf(console, world, toId);
+            Target target = targetOf(console, toId);
             if (target == null) {
                 return new Resolved(targets, "bad_target");
             }
@@ -85,7 +86,7 @@ public final class TargetPicker {
                 .equals(sourceId)) {
                 continue;
             }
-            Target target = targetOf(console, world, named.id());
+            Target target = targetOf(console, named.id());
             if (target != null) {
                 targets.add(target);
             }
@@ -93,14 +94,18 @@ public final class TargetPicker {
         return targets.isEmpty() ? new Resolved(targets, "no_target") : new Resolved(targets, null);
     }
 
-    /** 解析一个候选目标；机器、未加载、不是容器都返回 null。 */
-    private static Target targetOf(TileConsole console, World world, String id) {
+    /** 解析一个候选目标；机器、目标世界或区块未加载、不是容器都返回 null。 */
+    private static Target targetOf(TileConsole console, String id) {
         if (AE.equals(id)) {
             return new Target(AE, true, true);
         }
         Binding binding = console.bindings()
             .byId(id);
-        if (binding == null || binding.dim() != world.provider.dimensionId) {
+        if (binding == null) {
+            return null;
+        }
+        World world = WorldFinder.find(binding.dim());
+        if (world == null) {
             return null;
         }
         if (!world.blockExists(binding.x(), binding.y(), binding.z())) {

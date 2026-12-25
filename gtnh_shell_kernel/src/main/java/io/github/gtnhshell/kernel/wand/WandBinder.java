@@ -109,7 +109,7 @@ public final class WandBinder {
             say(player, "gtnh_shell_kernel.msg.noConsole");
             return;
         }
-        TileConsole console = liveConsole(world, paired, ConsoleRegistry.find(paired.getString(KEY_CONSOLE_ID)));
+        TileConsole console = liveConsole(paired, ConsoleRegistry.find(paired.getString(KEY_CONSOLE_ID)));
         if (console == null) {
             say(player, "gtnh_shell_kernel.msg.consoleMissing");
             return;
@@ -142,24 +142,37 @@ public final class WandBinder {
     }
 
     /**
-     * 确认索引里那个实例就是世界里现役的那一个。
+     * 确认索引里那个实例仍是配对维度、配对坐标上现役的那一个。
      *
      * <p>
      * 令牌索引只是缓存：区块卸载时原版调的是 onChunkUnload，若某条路径漏了注销，
      * 索引里就会留下一个已经不属于世界的旧对象，改在它身上的数据永远进不了存档。
-     * 所以拿到实例后按坐标再问世界一次，只有拿到同一个对象才继续。
+     * 所以拿到实例后，先在它自己的世界里核对配对维度与坐标，再按坐标问那个世界一次，
+     * 只有拿到同一个对象才继续。玩家当前站在哪个维度不参与判断——跨维度时控制台仍在自己的世界里。
      *
-     * @param world  当前世界
      * @param paired 杖上存的配对信息
      * @param found  索引查到的实例，可为 null
-     * @return 世界里现役的那个控制台；对不上时为 null
+     * @return 配对维度里现役的那个控制台；对不上时为 null
      */
-    private static TileConsole liveConsole(World world, NBTTagCompound paired, TileConsole found) {
-        if (found == null || found.getWorldObj() != world) {
+    private static TileConsole liveConsole(NBTTagCompound paired, TileConsole found) {
+        if (found == null) {
             return null;
         }
-        TileEntity tile = world
-            .getTileEntity(paired.getInteger(KEY_X), paired.getInteger(KEY_Y), paired.getInteger(KEY_Z));
+        World world = found.getWorldObj();
+        if (world == null || world.isRemote || world.provider == null) {
+            return null;
+        }
+        int dim = paired.getInteger(KEY_DIM);
+        int x = paired.getInteger(KEY_X);
+        int y = paired.getInteger(KEY_Y);
+        int z = paired.getInteger(KEY_Z);
+        if (world.provider.dimensionId != dim || found.xCoord != x || found.yCoord != y || found.zCoord != z) {
+            return null;
+        }
+        if (!world.blockExists(x, y, z)) {
+            return null;
+        }
+        TileEntity tile = world.getTileEntity(x, y, z);
         return tile == found ? found : null;
     }
 

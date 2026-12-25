@@ -20,10 +20,10 @@ import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicTank;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import io.github.gtnhshell.kernel.console.NamedBinding;
-import io.github.gtnhshell.kernel.console.TileConsole;
 import io.github.gtnhshell.kernel.probe.Reflect;
 import io.github.gtnhshell.kernel.probe.Stacks;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
+import io.github.gtnhshell.kernel.world.WorldFinder;
 
 /**
  * 绑定方块的端点：箱子、储罐、GT 单方块机器、GT 多方块的各个仓。
@@ -49,9 +49,6 @@ public final class BlockEndpoint implements IEndpoint {
     /** 单方块机器与储罐的整端流体位置键。 */
     private static final String FLUID_KEY = "fluid";
 
-    /** 控制台，用来取世界。 */
-    private final TileConsole console;
-
     /** 绑定记录。 */
     private final NamedBinding binding;
 
@@ -67,11 +64,9 @@ public final class BlockEndpoint implements IEndpoint {
     /**
      * 构造。
      *
-     * @param console 控制台
      * @param binding 绑定记录
      */
-    public BlockEndpoint(TileConsole console, NamedBinding binding) {
-        this.console = console;
+    public BlockEndpoint(NamedBinding binding) {
         this.binding = binding;
     }
 
@@ -251,13 +246,9 @@ public final class BlockEndpoint implements IEndpoint {
             return;
         }
         resolved = true;
-        World world = console.getWorldObj();
-        if (world == null || world.provider == null) {
-            failureCode = "console_not_loaded";
-            return;
-        }
-        if (world.provider.dimensionId != binding.dim()) {
-            failureCode = "dimension_mismatch";
+        World world = WorldFinder.find(binding.dim());
+        if (world == null) {
+            failureCode = "unloaded";
             return;
         }
         if (!world.blockExists(binding.x(), binding.y(), binding.z())) {

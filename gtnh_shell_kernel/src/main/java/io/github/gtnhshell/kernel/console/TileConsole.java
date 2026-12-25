@@ -22,6 +22,7 @@ import io.github.gtnhshell.kernel.ae.ConsoleGrid;
 import io.github.gtnhshell.kernel.identity.BlockIdentity;
 import io.github.gtnhshell.kernel.identity.IdentityReader;
 import io.github.gtnhshell.kernel.identity.NameBuilder;
+import io.github.gtnhshell.kernel.world.WorldFinder;
 
 /**
  * 控制台方块实体：绑定表的唯一权威副本。
@@ -132,7 +133,7 @@ public class TileConsole extends TileEntity implements IGridProxyable {
      * 名字是现算的：逐个世界坐标取当前方块的身份，再统一编号。方块已经不在的条目照样
      * 出现，名字里的基名是 unknown——让调用方看得见「这里曾经绑过、现在没了」，而不是无声消失。
      *
-     * @return 带名字的绑定列表；世界不可用或维度不符时名字为 unknown
+     * @return 带名字的绑定列表；目标世界或区块未加载时名字为 unknown
      */
     public List<NamedBinding> namedBindings() {
         List<Binding> all = bindings.all();
@@ -177,13 +178,34 @@ public class TileConsole extends TileEntity implements IGridProxyable {
         return binding.id();
     }
 
-    /** 取一条绑定指向的方块身份；方块不在、世界不可用、维度不符都给占位。 */
+    /** 取一条绑定指向的方块身份；方块不在、目标世界或区块未加载都给占位。 */
     private BlockIdentity identityAt(Binding binding) {
-        World world = worldObj;
-        if (world == null || world.provider == null || world.provider.dimensionId != binding.dim()) {
+        World world = targetWorld(binding.dim());
+        if (world == null || !world.blockExists(binding.x(), binding.y(), binding.z())) {
             return IdentityReader.unknown();
         }
         return IdentityReader.of(world.getTileEntity(binding.x(), binding.y(), binding.z()));
+    }
+
+    /**
+     * 取一条绑定所在维度的世界。
+     *
+     * <p>
+     * 服务端按绑定维度找已经加载世界，区块是否加载由调用方另行检查。客户端只持有当前世界的数据，
+     * 不在这里访问服务端世界列表；控制台的跨维度显示由绑定杖快照同步负责。
+     *
+     * @param dim 绑定记录里的维度 id
+     * @return 对应的世界；客户端上不是当前维度或服务端没有加载时为 null
+     */
+    private World targetWorld(int dim) {
+        World world = worldObj;
+        if (world == null || world.provider == null) {
+            return null;
+        }
+        if (world.provider.dimensionId == dim) {
+            return world;
+        }
+        return world.isRemote ? null : WorldFinder.find(dim);
     }
 
     /**

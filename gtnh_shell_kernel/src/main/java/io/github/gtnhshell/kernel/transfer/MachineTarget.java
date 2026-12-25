@@ -10,6 +10,7 @@ import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import io.github.gtnhshell.kernel.console.Binding;
 import io.github.gtnhshell.kernel.console.TileConsole;
 import io.github.gtnhshell.kernel.probe.Reflect;
+import io.github.gtnhshell.kernel.world.WorldFinder;
 
 /**
  * 绑定 id 解析出来的 GT 机器：绑定、区块、方块实体、元实体与成形状态。
@@ -37,8 +38,7 @@ public record MachineTarget(String id, TileEntity tile, IMetaTileEntity meta, bo
         if (console == null) {
             return failed(id, "console_not_loaded");
         }
-        World world = console.getWorldObj();
-        if (world == null) {
+        if (console.getWorldObj() == null) {
             return failed(id, "console_not_loaded");
         }
         Binding binding = console.bindings()
@@ -46,10 +46,8 @@ public record MachineTarget(String id, TileEntity tile, IMetaTileEntity meta, bo
         if (binding == null) {
             return failed(id, "bad_target");
         }
-        if (binding.dim() != world.provider.dimensionId) {
-            return failed(id, "dimension_mismatch");
-        }
-        if (!world.blockExists(binding.x(), binding.y(), binding.z())) {
+        World world = WorldFinder.find(binding.dim());
+        if (world == null || !world.blockExists(binding.x(), binding.y(), binding.z())) {
             return failed(id, "unloaded");
         }
         TileEntity tile = world.getTileEntity(binding.x(), binding.y(), binding.z());

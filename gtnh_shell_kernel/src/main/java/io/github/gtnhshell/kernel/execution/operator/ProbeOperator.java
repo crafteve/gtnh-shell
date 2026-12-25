@@ -13,6 +13,7 @@ import io.github.gtnhshell.kernel.probe.BlockReader;
 import io.github.gtnhshell.kernel.probe.json.SnapshotJson;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot;
 import io.github.gtnhshell.kernel.probe.snapshot.ProbeDepth;
+import io.github.gtnhshell.kernel.world.WorldFinder;
 
 /**
  * 探一个方块：读成快照再投影成 JSON，一次推进就结束。
@@ -85,8 +86,7 @@ public final class ProbeOperator extends BaseOperator {
             failureCode = "console_not_loaded";
             return Outcome.FAILED;
         }
-        World world = console.getWorldObj();
-        if (world == null) {
+        if (console.getWorldObj() == null) {
             failureCode = "console_not_loaded";
             return Outcome.FAILED;
         }
@@ -107,8 +107,9 @@ public final class ProbeOperator extends BaseOperator {
             targetY = binding.y();
             targetZ = binding.z();
         }
-        if (world.provider == null || world.provider.dimensionId != targetDim) {
-            failureCode = "dimension_mismatch";
+        World world = WorldFinder.find(targetDim);
+        if (world == null || !world.blockExists(targetX, targetY, targetZ)) {
+            failureCode = "unloaded";
             return Outcome.FAILED;
         }
         TileEntity tile = world.getTileEntity(targetX, targetY, targetZ);

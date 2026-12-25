@@ -30,7 +30,7 @@ public final class Endpoints {
         for (NamedBinding binding : console.namedBindings()) {
             if (binding.id()
                 .equals(id)) {
-                return new BlockEndpoint(console, binding);
+                return new BlockEndpoint(binding);
             }
         }
         return null;

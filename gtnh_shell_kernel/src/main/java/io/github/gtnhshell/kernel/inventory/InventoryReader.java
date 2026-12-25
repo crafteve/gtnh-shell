@@ -16,6 +16,7 @@ import io.github.gtnhshell.kernel.probe.BlockReader;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Hatch;
+import io.github.gtnhshell.kernel.world.WorldFinder;
 
 /**
  * 把绑定表里的方块与 ME 网络读成库存来源。
@@ -38,10 +39,7 @@ public final class InventoryReader {
     /** 每次推进处理的来源数。 */
     private static final int SLICE = 8;
 
-    /** 非致命提示：有绑定在别的维度。 */
-    private static final String WARNING_DIMENSION = "dimension_mismatch";
-
-    /** 非致命提示：有绑定的区块没加载。 */
+    /** 非致命提示：有绑定的目标世界或区块没加载。 */
     private static final String WARNING_UNLOADED = "unloaded";
 
     /** 控制台令牌。 */
@@ -109,8 +107,6 @@ public final class InventoryReader {
                 }
                 if (pending.isEmpty()) {
                     failureCode = "bad_target";
-                } else if (!sameDimension(console, pending.get(0))) {
-                    failureCode = "dimension_mismatch";
                 }
             }
         }
@@ -172,19 +168,15 @@ public final class InventoryReader {
                 }
             }
         }
-        World world = console.getWorldObj();
-        if (world == null) {
+        if (console.getWorldObj() == null) {
             failureCode = "console_not_loaded";
             return true;
         }
         int processed = 0;
         while (cursor < pending.size() && processed < SLICE) {
             NamedBinding binding = pending.get(cursor);
-            if (!sameDimension(console, binding)) {
-                // 维度不同时不能退回控制台所在世界去找同坐标的方块：那会读到别人的箱子。
-                warn(WARNING_DIMENSION);
-                sources.add(new InventorySource(binding.id(), binding.name(), false, List.of(), List.of()));
-            } else if (!world.blockExists(binding.x(), binding.y(), binding.z())) {
+            World world = WorldFinder.find(binding.dim());
+            if (world == null || !world.blockExists(binding.x(), binding.y(), binding.z())) {
                 // 区块没加载时直接放弃，不让一次查询顺手把区块加载起来。
                 warn(WARNING_UNLOADED);
                 sources.add(new InventorySource(binding.id(), binding.name(), false, List.of(), List.of()));
@@ -210,22 +202,6 @@ public final class InventoryReader {
         all.add(aeSource);
         all.addAll(sources);
         return all;
-    }
-
-    /**
-     * 绑定是否与控制台在同一维度。
-     *
-     * <p>
-     * 不同维度时不能用控制台所在的世界去找同坐标的方块——那里可能站着另一个箱子，
-     * 读出来的会是别人的库存。宁可报「读不到」。
-     *
-     * @param console 控制台
-     * @param binding 绑定
-     * @return 同维度为 true
-     */
-    private static boolean sameDimension(TileConsole console, NamedBinding binding) {
-        World world = console.getWorldObj();
-        return world != null && world.provider != null && world.provider.dimensionId == binding.dim();
     }
 
     /** 记一条非致命提示，同一码只记一次。 */
