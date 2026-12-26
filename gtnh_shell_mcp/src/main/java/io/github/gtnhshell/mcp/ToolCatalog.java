@@ -58,7 +58,7 @@ public final class ToolCatalog {
 
     /** 只有合成查询能用来判断原料断供。 */
     private static final String RECIPE_DESCRIPTION = "默认 previews 只给少量样本，不是最优排序。先用 run_find_items 批查库存，只展开缺口。"
-        + "即使已有可行配方，也要对上游允许的普通件、贴片件等用 targets 批查，按等量成品比较原料消耗；同名不等于可替换。"
+        + "已有可行路线也要比较上游允许的普通件、贴片件等。复用已查全的配方，只查未知候选（一个用 target，多个用 targets）。按等量成品和整批次数比较原料消耗；同名不等于可替换。"
         + "任一必需槽的全部候选均不可行才可据此排除该配方；候选截断、遗漏类型或配方时不能断言断供。"
         + LOOKUP_DESCRIPTION;
 

@@ -30,6 +30,7 @@ class ToolCatalogTest {
         assertFalse(usages.contains("断供"));
         assertFalse(usages.contains("不可行"));
         assertTrue(recipes.contains("等量成品"));
+        assertTrue(recipes.contains("只查未知候选"));
         assertTrue(recipes.contains("targets"));
         for (String rule : new String[] { "nextOffset", "recipesTruncated", "anyTotal", "catalyst", "remaining",
             "machinesFrom", "condition", "incomplete" }) {
