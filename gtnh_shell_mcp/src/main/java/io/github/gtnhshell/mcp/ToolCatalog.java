@@ -51,13 +51,13 @@ public final class ToolCatalog {
     public static final String SEARCH_USAGES_TOOL = "search_usages";
 
     /** 合成和用途共用查询规则，不共用断供判断。 */
-    private static final String LOOKUP_DESCRIPTION = "只读，逐目标看 results 或其中的 error。摘要按类型分页；remaining 表示未展示条数，补查传 type、offset=已展示条数。"
+    private static final String LOOKUP_DESCRIPTION = "只读，逐目标看 results 或其中的 error。摘要按类型分页；remaining 是未展示条数。补查传 type，有 previewOffset 从 offset=0 查全，否则 offset=已展示条数。"
         + "两种分页都把 nextOffset 传回 offset；详情末页 recipesTruncated=false。需核对机器时从 type 详情 offset=0 开始，只有该页带 machines，machinesFrom 引用同批目标 id；用 run_list_bindings 和 run_probe 核实。"
         + "输入每槽 any 任选其一，顺序非优先级；anyTotal 表示截断前总数。n 默认1件，流体按mB，p 为百分比，catalyst 需在场但不消耗。"
         + "核对 gt.eu（EU/t）、amp、ticks、condition 和 specialItem。incomplete 表示读取不全，不能比价或排除路线。";
 
     /** 只有合成查询能用来判断原料断供。 */
-    private static final String RECIPE_DESCRIPTION = "默认 previews 只给样本，不是最优排序。核对 out 的实际 id，NEI 可能混入其他产物。若有 previewOffset，样本不从头开始，查全须从 type 的 offset=0 开始。先用 run_find_items 批查库存，只展开缺口。"
+    private static final String RECIPE_DESCRIPTION = "默认 previews 只给样本，不是最优排序。核对 out 的实际 id，NEI 可能混入其他产物。先用 run_find_items 批查库存，只展开缺口。"
         + "已有可行路线也要比较上游允许的普通件、贴片件等。复用已查全的配方，只查未知候选（一个用 target，多个用 targets）。按等量成品和整批次数比较原料消耗；同名不等于可替换。"
         + "任一必需槽的全部候选均不可行才可据此排除该配方；候选截断、遗漏类型或配方时不能断言断供。"
         + LOOKUP_DESCRIPTION;

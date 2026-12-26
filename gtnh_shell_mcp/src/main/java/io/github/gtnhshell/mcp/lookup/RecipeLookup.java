@@ -109,6 +109,7 @@ public final class RecipeLookup {
             throw new ToolExecutionException("not_ready", "The item list is still loading; retry shortly.");
         }
         ItemStack target = TargetResolver.resolve(rawTarget);
+        rawTarget = rawTarget.trim();
         List<IRecipeHandler> handlers = query(direction, target);
         int[] skipped = new int[1];
         Map<String, List<IRecipeHandler>> groups = filterUseless(groupByType(handlers), skipped);
@@ -263,6 +264,7 @@ public final class RecipeLookup {
         int[] totals = new int[types.size()];
         for (int i = 0; i < types.size(); i++) totals[i] = totalRecipes(groups.get(types.get(i)));
         int[] counts = previewCounts(totals, budget, limitPerGroup);
+        int extraReads = OUTPUT_PROBE - 1;
         List<Map<String, Object>> result = new ArrayList<>();
         for (int i = 0; i < types.size(); i++) {
             String type = types.get(i);
@@ -279,17 +281,21 @@ public final class RecipeLookup {
             if (previewChars > 0 && previewChars != Integer.MAX_VALUE
                 && !samples.isEmpty()
                 && !produces(samples.get(0), target)) {
-                int match = firstOutput(
-                    target,
-                    totals[i],
-                    index -> index < samples.size() ? samples.get(index) : recipesOf(handlers, index, 1).get(0));
+                int originalSize = samples.size();
+                int match = firstOutput(target, Math.min(totals[i], originalSize + extraReads), index -> {
+                    if (index == samples.size()) samples.addAll(recipesOf(handlers, index, 1));
+                    return samples.get(index);
+                });
+                extraReads -= samples.size() - originalSize;
                 if (match > 0) {
                     group.put("previewOffset", match);
-                    previewChars = addPreviews(group, recipesOf(handlers, match, counts[i]), totals[i], previewChars);
+                    previewChars = addPreviews(group, List.of(samples.get(match)), totals[i], previewChars);
                     group.put("previewLimit", "精确产出优先，查全从 type 的 offset=0 开始");
                     result.add(group);
                     continue;
                 }
+                samples.subList(originalSize, samples.size())
+                    .clear();
             }
             previewChars = addPreviews(group, samples, totals[i], previewChars);
             result.add(group);

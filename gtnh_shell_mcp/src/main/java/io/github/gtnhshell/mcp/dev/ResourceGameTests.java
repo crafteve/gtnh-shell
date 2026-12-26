@@ -1,5 +1,7 @@
 package io.github.gtnhshell.mcp.dev;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -164,13 +166,26 @@ public final class ResourceGameTests {
             passed += check("recipe_summary_iron", () -> {
                 Map<String, Object> result = RecipeLookup
                     .find(RecipeDirection.RECIPES, "item:minecraft:iron_ingot:0", null, 0, 20, 12, 5);
-                List<?> groups = (List<?>) result.get("groups");
+                List<Object> groups = new ArrayList<>((List<?>) result.get("groups"));
                 assertEquals(12, groups.size(), "groups");
-                assertEquals(12, result.get("groupTotal"), "groupTotal");
+                int expected = (int) result.get("groupTotal");
+                while (groups.size() < expected) {
+                    assertEquals(true, result.get("groupsTruncated"), "groupsTruncated");
+                    assertEquals(groups.size(), result.get("nextOffset"), "nextOffset");
+                    result = RecipeLookup
+                        .find(RecipeDirection.RECIPES, "item:minecraft:iron_ingot:0", null, groups.size(), 20, 12, 5);
+                    assertEquals(expected, result.get("groupTotal"), "groupTotal");
+                    List<?> page = (List<?>) result.get("groups");
+                    assertEquals(Math.min(12, expected - groups.size()), page.size(), "page size");
+                    groups.addAll(page);
+                }
+                assertEquals(expected, groups.size(), "groupTotal");
                 assertEquals(false, result.get("groupsTruncated"), "groupsTruncated");
+                HashSet<Object> types = new HashSet<>();
                 boolean sawBlastFurnace = false;
                 for (Object entry : groups) {
                     if (!(entry instanceof Map<?, ?>group)) continue;
+                    if (!types.add(group.get("type"))) throw new AssertionError("重复配方类型：" + group.get("type"));
                     if (group.containsKey("recipes") || group.containsKey("machines")) {
                         throw new AssertionError("summary must not preview recipes or machines");
                     }
