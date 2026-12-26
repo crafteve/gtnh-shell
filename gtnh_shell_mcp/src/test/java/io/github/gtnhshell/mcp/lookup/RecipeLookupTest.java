@@ -92,6 +92,17 @@ class RecipeLookupTest {
     }
 
     @Test
+    void onlyNonConsumedProgrammedCircuitsAreRoutingCircuits() {
+        assertTrue(RecipeCodec.isRoutingCircuit("gregtech:gt.integrated_circuit", 0));
+        assertFalse(RecipeCodec.isRoutingCircuit("gregtech:gt.integrated_circuit", 1));
+        assertFalse(RecipeCodec.isRoutingCircuit("dreamcraft:CircuitEV", 1));
+        assertFalse(RecipeCodec.isRoutingCircuit("GoodGenerator:huiCircuit", 0));
+        assertFalse(RecipeCodec.isRoutingCircuit("minecraft:diamond", 0));
+        assertFalse(RecipeCodec.isRoutingCircuit("gregtech:gt.metaitem.01", 0));
+        assertFalse(RecipeCodec.isRoutingCircuit(null, 0));
+    }
+
+    @Test
     void groupPageThirtyOneIsReachable() {
         Map<String, Object> first = new LinkedHashMap<>();
         RecipeLookup.putPage(first, Paging.of(31, 0, 30), "groupsTruncated");

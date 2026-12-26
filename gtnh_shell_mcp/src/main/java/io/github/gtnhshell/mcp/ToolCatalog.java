@@ -17,6 +17,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonPrimitive;
 
 import io.github.gtnhshell.mcp.bridge.KernelClient;
+import io.github.gtnhshell.mcp.bridge.MoveColors;
 import io.github.gtnhshell.mcp.lookup.ItemLookup;
 import io.github.gtnhshell.mcp.lookup.Localizer;
 import io.github.gtnhshell.mcp.lookup.LookupQueue;
@@ -53,7 +54,7 @@ public final class ToolCatalog {
     /** 合成和用途共用查询规则，不共用断供判断。 */
     private static final String LOOKUP_DESCRIPTION = "只读，逐目标看 results 或其中的 error。摘要按类型分页；remaining 是未展示条数。补查传 type，有 previewOffset 从 offset=0 查全，否则 offset=已展示条数。"
         + "两种分页都把 nextOffset 传回 offset；详情末页 recipesTruncated=false。需核对机器时从 type 详情 offset=0 开始，只有该页带 machines，machinesFrom 引用同批目标 id；用 run_list_bindings 和 run_probe 核实。"
-        + "输入每槽 any 任选其一，顺序非优先级；anyTotal 表示截断前总数。n 默认1件，流体按mB，p 为百分比，catalyst 需在场但不消耗。"
+        + "输入每槽 any 任选其一，顺序非优先级；anyTotal 表示截断前总数。n 默认1件，流体按mB，p 为百分比。catalyst: true 是不消耗输入（如模具），一般仍需在场；routingCircuit: true 是 GT 编程电路的选路槽（非消耗，只是电路号条件，不是真实材料），不要按普通原料备料；若 run_probe 的 virtualCircuit 显示机器支持虚拟槽，用 run_set_circuit 设电路号即可，无需合成或搬运真实选路电路。数量大于 0 的电路板或其它真实消耗件不会标 routingCircuit，仍要按库存核对。"
         + "核对 gt.eu（EU/t）、amp、ticks、condition 和 specialItem。incomplete 表示读取不全，不能比价或排除路线。";
 
     /** 只有合成查询能用来判断原料断供。 */
@@ -168,7 +169,7 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_LIST_BINDINGS_TOOL,
-                "列出某个工厂控制台的全部绑定。返回 {state, console, dim, x, y, z, revision, count, bindings[]}。服务端权威读取：需要控制台所在区块加载，不需要玩家在旁边。两秒内没完成会回 {state:'running', job}。",
+                "列出某个工厂控制台的全部绑定。返回 {state, console, dim, x, y, z, revision, count, bindings[]}。bindings[] 每项带 name / displayName / machineType / multiblock / mode / recipeMap / tier / energyHatchTiers：name 是按当前类型、结构、序号和配方供电能力现算的显示名（单方块如 卷板机-1-HV，多方块如 多方块-卷板机-1-HV），不是可寻址的地址；displayName 保留 GT 原始本地化名；tier 是有效配方供电档位（不是简单平均或原始仓级，如双 HV 大化反为 EV），energyHatchTiers 是原始能源输入仓档位数组（双 HV 为 [HV,HV]）；mode 是当前 machineMode 数字字符串（无模式切换为 null），recipeMap 是配方表原值。unknown 不能当成满足要求。服务端权威读取：需要控制台所在区块加载，不需要玩家在旁边。两秒内没完成会回 {state:'running', job}。",
                 schema(consoleProperties, Collections.singletonList("console"))));
         Map<String, Object> jobProperties = new LinkedHashMap<>();
         jobProperties.put("console", property("string", "发起该工单的控制台令牌（UUID）。", 64));
@@ -206,6 +207,8 @@ public final class ToolCatalog {
             new ToolDefinition(
                 RUN_PROBE_TOOL,
                 "探测一个方块：结构（槽位角色、上限、流体罐）、内容、机器配置与运行状态（阶段、进度、当前配方、检查结果、停机原因）。只读。输出字段：target / block / coverage / tier / facing / owner / slots / contents / emptySlots / energy / config / state。"
+                    + "机器身份：target 是机器项时带 name / displayName / machineType / multiblock / mode / recipeMap / tier / energyHatchTiers；name 是按当前配方表、结构、序号和有效供电能力现算的显示名（单方块如 卷板机-1-HV，多方块如 多方块-卷板机-1-HV），不是地址，桥不会再按旧翻译键改它；displayName 是 GT 原始本地化名。"
+                    + "machineType 是配方表对应的中文短机型（未知机器为 unknown 且 recipeMap 保留原表 id）；multiblock 是否多方块；mode 是 machineMode 数字字符串（无模式切换为 null）；recipeMap 是配方表 id；tier 是有效配方供电档位（按可用电压与电流计算，双 HV 大化反为 EV，不是原始仓级；未知为 unknown，非机器为 none）；energyHatchTiers 是原始能源输入仓档位数组（双 HV 为 [HV,HV]，单方块或无能源仓为 []）。unknown 不能当成满足要求。"
                     + "config.circuit 三态：没有 config 键 = 不支持电路槽；circuit 0 = 支持但空着；circuit N = 已配置。真实电路物品要看 contents。"
                     + "contents 只列非空槽；空槽看 emptySlots（slots 里声明过但 contents 里没有的槽位键）。"
                     + "depth 的 summary 只给统计；standard 给全部字段；full 目前与 standard 输出相同，保留给将来的排错字段，尚无可用的额外内容。"
@@ -215,6 +218,14 @@ public final class ToolCatalog {
                     + "单方块机器没有这个字段，check 恒为 null，只能靠 progress 判断在不在跑。"
                     + "check 是开放集合：GT 与各附属模组都可能注册新 id，内核不做白名单、原样抛出。不要按固定枚举判断，遇到不认识的值按 idle 处理并照原样展示。"
                     + "phase 只有三条规则：success 或有进度 = running；check 以 _output_full 结尾或以 insufficient_ 开头 = blocked；其余（含 no_recipe、no_water、missing_item 这类等料）= idle。"
+                    + "virtualCircuit 是选路电路槽数组（仅 standard/full，非 GT 方块可能省略）：每项 {hatch,slot,supported,circuit,status}；单方块 hatch=null，多方块只列允许选路的真实仓（hatch 为 hatches[].id），无槽是 []。"
+                    + "virtualCircuit.status：empty 空着（circuit=0）/ configured 已配置（circuit=N）/ unknown 读不到（circuit=null，不能当成空着；supported=false 时也不能设）/ unsupported GT 明确不允许选（supported=false）。"
+                    + "它只说明能否直接设置虚拟选路电路，不替代真实消耗件：supported=true 的槽可用 run_set_circuit 设电路号，无需制作、合成或搬运真实选路电路；真实消耗的电路板另算库存。"
+                    + "cleanroom 是机器超净间环境（仅 standard/full，非 GT 方块可能省略）：{status,reason,requirementMet,cleannessPercent}。"
+                    + "status：ok 达标（requirementMet=true）/ missing 没接入超净间 / invalid 超净间结构无效或不完整 / zero 有效但洁净度为 0 / bypassed 被服务端显式豁免覆盖（按 100% 算）/ not_applicable 不参与超净机制（requirementMet=null）/ unknown 读不到（requirementMet=null，不能当成满足）。"
+                    + "cleannessPercent 是 0–100；低于 100 时产物可能被随机吞掉，reason 给中文原因。它只判机器环境，空闲时也判定，不保证当前配方能启动（材料、电压等另看别的字段）。"
+                    + "hatches[] 每项带 color（规范名 white…black，uncolored 未染色，unknown 读不到）、colorId（GT 染料编号：-1 未染色、0 黑、1 红、…、15 白；读不到为 null，不能当成未染色）、sharedWith（[{id,name,hatch}]，同控制台已加载范围内共用该仓的其他机器；hatch 是对方机器探测可见的全部仓键，含 ME/压缩/多输入等，不只限可搬运仓；无共用为 []）。"
+                    + "所有档位顶层都有 hatchCoverage {hatches,shared,checkedBindings,incompleteIds}：hatches 本次仓总数、shared 有共用的仓数、checkedBindings 成功核对的同维度其他绑定数、incompleteIds 没核对上的绑定 id；sharedWith 只覆盖已核对的同控制台加载范围，不等于全局，也不改变权限、不会加载区块；summary 档只有 hatchCoverage 统计，不含 hatches 明细。"
                     + "没有批量版本；先 run_list_bindings 看全，再对关键机器逐个 probe，depth=summary 只回种类与总数，最省体积。",
                 schema(probeProperties, Collections.singletonList("console"))));
         Map<String, Object> listProperties = new LinkedHashMap<>();
@@ -283,11 +294,17 @@ public final class ToolCatalog {
         moveProperties.put("toSlot", property("string", "可选的目标位置键，如 5 或 h1:3。", 32));
         moveProperties.put("fromHatch", property("string", "仅流体：来源仓键 h1、h2…，以 run_probe 为准。省略则自动挑。", 32));
         moveProperties.put("toHatch", property("string", "仅流体：目标仓键 h1、h2…，以 run_probe 为准。省略则自动挑。", 32));
+        moveProperties.put(
+            "toColor",
+            moveColorProperty(
+                "可选，仅用于多方块目标（物品、流体通用）：只自动投这个颜色的仓。只能是规范小写名之一；uncolored 表示只匹配未染色仓。省略时只自动投未染色仓；明确给 toSlot/toHatch 选中染色仓是例外，但两者同时给必须颜色一致，冲突不取料。显式空串、非法颜色或给非多方块目标传色都报 bad_argument。"));
         moveProperties.put("steps", boundedInteger("回执里最多列几条步骤（默认 20，0 = 不列，上限 200）。", 0, 200));
         result.add(
             new ToolDefinition(
                 RUN_MOVE_TOOL,
-                "在绑定方块和/或 ME 网络之间搬一种物品或流体。单 tick 执行，可能只搬一部分：失败时先看 moved/sourceLeft 再重试。搬之前用 run_list_items 看目标是否为空。先用 run_find_items 找 id。会有意绕过面、盖板与输入限制，所以搬成功不等于机器会用——不确定就用 run_probe 看。",
+                "在绑定方块和/或 ME 网络之间搬一种物品或流体。单 tick 执行，可能只搬一部分：失败时先看 moved/sourceLeft 再重试。搬之前用 run_list_items 看目标是否为空。先用 run_find_items 找 id。会有意绕过面、盖板与输入限制，所以搬成功不等于机器会用——不确定就用 run_probe 看。"
+                    + "颜色安全：toColor 仅用于多方块目标（物品、流体通用），只接受规范小写颜色名或 uncolored；省略时只自动投未染色仓，明确给 toSlot/toHatch 选中某个仓时才是例外。同时给 toColor 与明确仓槽必须颜色一致，冲突回 color_conflict（带 hatchColors:[{hatch,color}]）且零搬运；容量不足不跨色，unknown 不当作未染色。显式空串、非法颜色或给单方块/箱子/ME 传色都报 bad_argument。"
+                    + "旧内核没有带 toColor 的 move 重载时，桥会拒绝本次搬运（bridge_mismatch），不会退回旧重载。run_clean 与 run_collect 不按颜色筛选，仍处理所有颜色。",
                 schema(moveProperties, java.util.Arrays.asList("console", "from", "to", "item", "count")),
                 false));
         Map<String, Object> cleanProperties = new LinkedHashMap<>();
@@ -302,7 +319,7 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_CLEAN_TOOL,
-                "工作前清场：把一台 GT 机器输入/输出槽与罐里的东西清到 ME 网络或绑定容器，让工作区为下一步腾空。机器运行中会拒绝。蓄水仓这类自动补充的舱室会跳过并报告。跨 tick 执行：超过两秒会返回 running + 工单号，用 job_status 轮询。遇到第一个失败就停，且不回滚已经搬走的部分——重试前先读 steps。取消只返回 cancelled，重试前先看现场。",
+                "工作前清场：把一台 GT 机器输入/输出槽与罐里的东西清到 ME 网络或绑定容器，让工作区为下一步腾空。机器运行中会拒绝。蓄水仓这类自动补充的舱室会跳过并报告。清场不按仓颜色筛选，所有颜色的仓都处理。跨 tick 执行：超过两秒会返回 running + 工单号，用 job_status 轮询。遇到第一个失败就停，且不回滚已经搬走的部分——重试前先读 steps。取消只返回 cancelled，重试前先看现场。",
                 schema(cleanProperties, java.util.Arrays.asList("console", "from")),
                 false));
         Map<String, Object> circuitProperties = new LinkedHashMap<>();
@@ -312,7 +329,7 @@ public final class ToolCatalog {
         result.add(
             new ToolDefinition(
                 RUN_SET_CIRCUIT_TOOL,
-                "配一台 GT 机器的虚拟电路板槽：0 清空，1–24 设为对应编程电路。单方块写它自己的电路槽；多方块把所有输入总线与特殊仓统一设成同一号（控制器本身没有电路槽）。只碰 getCircuitSlot() 那一格，不扫描普通槽位、不碰真实物品——真实电路板是库存，用 run_move 搬。机器运行中会拒绝。失败即停，不回滚已经写好的槽；会覆盖旧电路且不返还旧编程电路。控制台队列是轮转的：run_clean 跨 tick 期间排队的 run_set_circuit 可能穿插，等 job 结束再改电路。",
+                "配一台 GT 机器的虚拟电路板槽：0 清空，1–24 设为对应编程电路（选路电路）。先看 run_probe 的 virtualCircuit 数组确认各槽 {hatch,slot,supported,circuit,status} 与当前值；supported=true 的槽才可直接设，unsupported/unknown 不要当成可设。这是虚拟配置，无需制作、合成或搬运选路电路；配方结果里 routingCircuit:true 的输入若由支持虚拟槽的机器加工，直接设电路号即可。真实消耗的电路板（数量大于 0 的库存物品）或机器不支持虚拟槽时，才按真实物品用 run_move 搬。单方块写它自己的电路槽；多方块把所有输入总线与特殊仓统一设成同一号（控制器本身没有电路槽）。只碰 getCircuitSlot() 那一格，不扫描普通槽位、不碰真实物品。机器运行中会拒绝。失败即停，不回滚已经写好的槽；会覆盖旧电路且不返还旧编程电路。控制台队列是轮转的：run_clean 跨 tick 期间排队的 run_set_circuit 可能穿插，等 job 结束再改电路。",
                 schema(circuitProperties, java.util.Arrays.asList("console", "target", "circuit")),
                 false));
         Map<String, Object> collectProperties = new LinkedHashMap<>();
@@ -329,7 +346,7 @@ public final class ToolCatalog {
             new ToolDefinition(
                 RUN_COLLECT_TOOL,
                 "值守收产物：机器还在跑就一直盯输出，有东西就搬到 ME 网络或绑定容器，直到机器停住。机器运行中也能调用，这是它和 run_clean 的分工。每步先读输出、搬空后才看机器状态，所以输出满导致的停不会被误判成故障。返回 {state, reason, rounds, collected, unexpected, machine, stepCount, steps}：collected 是按 id 汇总的已收清单，unexpected 是 expect 名单外的产物。超过两秒会回 running + 工单号，用 job_status 查进度与已收清单。数量只记账，不按数量结束。"
-                    + "machine.check 的口径与 run_probe 相同：单方块恒为 null，取值是开放集合（GT 与附属模组都能加新 id），不认识的值按 idle 看，不要当固定枚举。",
+                    + "machine.check 的口径与 run_probe 相同：单方块恒为 null，取值是开放集合（GT 与附属模组都能加新 id），不认识的值按 idle 看，不要当固定枚举。收取不按仓颜色筛选，所有颜色的仓都处理。",
                 schema(collectProperties, java.util.Arrays.asList("console", "target")),
                 false));
         return result;
@@ -384,6 +401,7 @@ public final class ToolCatalog {
                         stringArgument(arguments, "toSlot"),
                         stringArgument(arguments, "fromHatch"),
                         stringArgument(arguments, "toHatch"),
+                        moveColorArgument(arguments.get("toColor")),
                         integerArgument(arguments, "steps", 20, 0, 200)));
             }
             if (RUN_CLEAN_TOOL.equals(name)) {
@@ -763,6 +781,25 @@ public final class ToolCatalog {
     }
 
     /**
+     * 取搬运的可选目标颜色：没传时返回 null 表示省略，显式空串、非字符串或非规范颜色名都拒绝。
+     *
+     * @param raw 入参原值
+     * @return 规范颜色名；省略时为 null
+     * @throws ToolExecutionException 颜色非法
+     */
+    static String moveColorArgument(Object raw) throws ToolExecutionException {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof String color) || !MoveColors.valid(color)) {
+            throw new ToolExecutionException(
+                "bad_argument",
+                "toColor must be one of " + MoveColors.names() + "; omit it to auto-target uncolored hatches.");
+        }
+        return color;
+    }
+
+    /**
      * 取一个布尔参数。
      *
      * @param arguments 入参
@@ -813,6 +850,18 @@ public final class ToolCatalog {
         property.put("type", type);
         property.put("description", description);
         if (maxLength > 0) property.put("maxLength", maxLength);
+        return property;
+    }
+
+    /**
+     * 构造搬运颜色参数描述；可选值直接来自桥的规范名列表，和共享用例保持一致。
+     *
+     * @param description 说明
+     * @return 参数描述
+     */
+    private static Map<String, Object> moveColorProperty(String description) {
+        Map<String, Object> property = property("string", description, 16);
+        property.put("enum", MoveColors.names());
         return property;
     }
 

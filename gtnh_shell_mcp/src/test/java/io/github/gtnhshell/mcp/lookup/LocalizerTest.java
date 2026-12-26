@@ -22,6 +22,9 @@ class LocalizerTest {
         if ("item.ingotIron".equals(key)) {
             return "铁锭";
         }
+        if ("gt.blockmachines.machine.metalbender.tier.03.name".equals(key)) {
+            return "旧显示名";
+        }
         return key;
     }
 
@@ -116,5 +119,36 @@ class LocalizerTest {
         assertTrue(
             Localizer.apply(new LinkedHashMap<>(), LocalizerTest::fakeTranslate)
                 .isEmpty());
+    }
+
+    @Test
+    void keepsComputedMachineNameEvenIfLegacyKeyPresent() {
+        Map<String, Object> machine = object("卷板机-1-EV", "gt.blockmachines.machine.metalbender.tier.03.name");
+        machine.put("displayName", "Basic Bender");
+        machine.put("machineType", "卷板机");
+        machine.put("tier", "EV");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("target", machine);
+
+        Map<String, Object> localized = Localizer.apply(result, LocalizerTest::fakeTranslate);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> target = (Map<String, Object>) localized.get("target");
+        assertEquals("卷板机-1-EV", target.get("name"));
+    }
+
+    @Test
+    void stillTranslatesNonMachineWithIdentityFields() {
+        Map<String, Object> chest = object("Chest", "tile.chest.name");
+        chest.put("machineType", "Chest");
+        chest.put("tier", "none");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("target", chest);
+
+        Map<String, Object> localized = Localizer.apply(result, LocalizerTest::fakeTranslate);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> target = (Map<String, Object>) localized.get("target");
+        assertEquals("箱子", target.get("name"));
     }
 }

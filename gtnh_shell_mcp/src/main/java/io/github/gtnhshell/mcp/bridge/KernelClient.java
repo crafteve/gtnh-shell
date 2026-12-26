@@ -89,6 +89,9 @@ public final class KernelClient {
     /** 搬运的方法。 */
     private static Method cachedMove;
 
+    /** 解析带颜色搬运方法失败的原因，只算一次。 */
+    private static ToolExecutionException cachedMoveFailure;
+
     /** 清场的方法。 */
     private static Method cachedClean;
 
@@ -276,14 +279,16 @@ public final class KernelClient {
      * @param toSlot    目标槽位键（物品），可为 null
      * @param fromHatch 来源仓号（流体），可为 null
      * @param toHatch   目标仓号（流体），可为 null
+     * @param toColor   目标仓颜色规范名；null 表示省略（默认只投未染色仓，明确仓槽时由内核处理例外）
      * @param steps     清单返回条数
      * @return 内核返回的 JSON 文本
      * @throws ToolExecutionException 桥不可用或内核抛异常
      */
     public static String move(String console, String from, String to, String item, long count, String nbt,
-        String fromSlot, String toSlot, String fromHatch, String toHatch, int steps) throws ToolExecutionException {
+        String fromSlot, String toSlot, String fromHatch, String toHatch, String toColor, int steps)
+        throws ToolExecutionException {
         return invoke(
-            method(METHOD_MOVE),
+            moveMethod(),
             console,
             from,
             to,
@@ -294,6 +299,7 @@ public final class KernelClient {
             toSlot == null ? "" : toSlot,
             fromHatch == null ? "" : fromHatch,
             toHatch == null ? "" : toHatch,
+            toColor,
             steps);
     }
 
@@ -386,8 +392,6 @@ public final class KernelClient {
             resolvedMethod = cachedListItems;
         } else if (METHOD_FIND_ITEMS.equals(name)) {
             resolvedMethod = cachedFindItems;
-        } else if (METHOD_MOVE.equals(name)) {
-            resolvedMethod = cachedMove;
         } else if (METHOD_CLEAN.equals(name)) {
             resolvedMethod = cachedClean;
         } else if (METHOD_SET_CIRCUIT.equals(name)) {
@@ -401,6 +405,73 @@ public final class KernelClient {
             throw new ToolExecutionException("bridge_mismatch", "kernel bridge has no " + name);
         }
         return resolvedMethod;
+    }
+
+    /**
+     * 取带颜色参数的搬运门面方法。
+     *
+     * <p>
+     * 单独解析、单独缓存：旧内核只有不带 toColor 的旧重载时只拒绝搬运，不拖垮其他只读工具，
+     * 也绝不回退旧重载，避免颜色安全要求被静默忽略。
+     * </p>
+     *
+     * @return 带 toColor 的搬运方法
+     * @throws ToolExecutionException 内核不可用或缺少带颜色的重载
+     */
+    private static Method moveMethod() throws ToolExecutionException {
+        resolve();
+        synchronized (KernelClient.class) {
+            if (cachedMove != null) {
+                return cachedMove;
+            }
+            if (cachedMoveFailure != null) {
+                throw cachedMoveFailure;
+            }
+            try {
+                Class<?> type = Class.forName(BRIDGE_CLASS, true, McpMod.class.getClassLoader());
+                cachedMove = findMove(type);
+            } catch (ClassNotFoundException e) {
+                cachedMoveFailure = new ToolExecutionException("kernel_absent", "kernel mod is not installed");
+            } catch (LinkageError e) {
+                cachedMoveFailure = new ToolExecutionException("bridge_mismatch", "kernel bridge linkage error");
+            }
+            if (cachedMoveFailure != null) {
+                throw cachedMoveFailure;
+            }
+            return cachedMove;
+        }
+    }
+
+    /**
+     * 在门面类上查找带 toColor 的搬运重载，找不到就拒绝，不回退到旧签名。
+     *
+     * @param type 门面类
+     * @return 搬运方法
+     * @throws ToolExecutionException 缺少带颜色的重载或加载失败
+     */
+    static Method findMove(Class<?> type) throws ToolExecutionException {
+        try {
+            return type.getMethod(
+                METHOD_MOVE,
+                String.class,
+                String.class,
+                String.class,
+                String.class,
+                long.class,
+                String.class,
+                String.class,
+                String.class,
+                String.class,
+                String.class,
+                String.class,
+                int.class);
+        } catch (NoSuchMethodException e) {
+            throw new ToolExecutionException(
+                "bridge_mismatch",
+                "kernel bridge lacks color-safe move(toColor); upgrade the kernel, refusing unsafe transfer");
+        } catch (LinkageError e) {
+            throw new ToolExecutionException("bridge_mismatch", "kernel bridge linkage error while resolving move");
+        }
     }
 
     /** 反射查找门面方法，只做一次。 */
@@ -435,19 +506,6 @@ public final class KernelClient {
                 boolean.class,
                 boolean.class,
                 int.class,
-                int.class);
-            cachedMove = type.getMethod(
-                METHOD_MOVE,
-                String.class,
-                String.class,
-                String.class,
-                String.class,
-                long.class,
-                String.class,
-                String.class,
-                String.class,
-                String.class,
-                String.class,
                 int.class);
             cachedClean = type.getMethod(
                 METHOD_CLEAN,

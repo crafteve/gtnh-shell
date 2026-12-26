@@ -20,6 +20,11 @@ import java.util.function.Function;
  * <p>
  * 翻不出来时保留原来的 name：GT 的仓室翻译键经常没有词条，直接翻会把键名原样吐出来，
  * 那是比英文更难看的回归。
+ * </p>
+ *
+ * <p>
+ * 新内核的机器名按当前类型、结构、序号和配方供电能力现算（如 {@code 卷板机-1-HV}），
+ * 不是旧翻译键对应的显示名，因此带机器身份且不是普通非机器方块的对象保留 name 不动。
  */
 public final class Localizer {
 
@@ -75,6 +80,9 @@ public final class Localizer {
      * @param translate 翻译函数
      */
     private static void localizeName(Map<String, Object> object, Function<String, String> translate) {
+        if (hasComputedMachineName(object)) {
+            return;
+        }
         Object rawKey = object.get(NAME_KEY);
         Object rawName = object.get(NAME);
         if (!(rawKey instanceof String) || !(rawName instanceof String)) {
@@ -89,5 +97,20 @@ public final class Localizer {
             return;
         }
         object.put(NAME, translated);
+    }
+
+    /**
+     * 是否是新内核现算名字的机器项。
+     *
+     * <p>
+     * 机器项带 machineType 且 tier 不是非机器的 none；普通容器也会带 machineType 但 tier 为 none，
+     * 仍按旧规则用 nameKey 本地化。
+     * </p>
+     *
+     * @param object 已复制的对象
+     * @return 应保留现算机器名时返回 true
+     */
+    private static boolean hasComputedMachineName(Map<String, Object> object) {
+        return object.containsKey("machineType") && !"none".equals(object.get("tier"));
     }
 }

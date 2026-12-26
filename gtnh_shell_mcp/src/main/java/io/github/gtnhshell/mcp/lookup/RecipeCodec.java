@@ -34,6 +34,9 @@ final class RecipeCodec {
     /** 概率满分。 */
     private static final int CHANCE_SCALE = 10_000;
 
+    /** GT 编程电路的注册名；只有数量为 0 时代表非消耗的选路槽，数量大于 0 仍是真实物料。 */
+    private static final String ROUTING_CIRCUIT_ID = "gregtech:gt.integrated_circuit";
+
     /** 一个槽位最多列出多少个候选。 */
     private static final int MAX_CANDIDATES = 16;
 
@@ -103,7 +106,7 @@ final class RecipeCodec {
             for (int slot = 0; slot < gt.outputs.length; slot++) {
                 ItemStack stack = gt.outputs[slot];
                 if (stack == null || stack.getItem() == null) continue;
-                outputs.add(itemSlot(Collections.singletonList(stack), chanceAt(gt.outputChances, slot), false));
+                outputs.add(itemSlot(Collections.singletonList(stack), chanceAt(gt.outputChances, slot), false, false));
             }
         }
         if (gt.fluidOutputs != null) {
@@ -178,7 +181,31 @@ final class RecipeCodec {
         List<ItemStack> accepted = new ArrayList<>(firstIndexes.size());
         for (int index : firstIndexes) accepted.add(present.get(index));
         ItemStack first = accepted.get(0);
-        return itemSlot(accepted, positioned.getChance(), first.stackSize == 0);
+        boolean routingCircuit = true;
+        for (ItemStack candidate : accepted) {
+            String itemId = String.valueOf(Item.itemRegistry.getNameForObject(candidate.getItem()));
+            if (!isRoutingCircuit(itemId, candidate.stackSize)) {
+                routingCircuit = false;
+                break;
+            }
+        }
+        return itemSlot(accepted, positioned.getChance(), first.stackSize == 0, routingCircuit);
+    }
+
+    /**
+     * 判断输入候选是否明确是 GT 编程电路的非消耗选路槽。
+     *
+     * <p>
+     * GT 用 stackSize 为 0 的编程电路表示配方对电路号的条件。只认注册名与零数量同时成立：
+     * 数量大于 0 的同一物品是真实消耗件，其它零数量展示物（模具等）只算普通 catalyst。
+     * </p>
+     *
+     * @param itemId    物品注册名
+     * @param stackSize 候选堆叠数量
+     * @return 是非消耗的编程电路选路槽时返回 true
+     */
+    static boolean isRoutingCircuit(String itemId, int stackSize) {
+        return stackSize == 0 && ROUTING_CIRCUIT_ID.equals(itemId);
     }
 
     /**
@@ -189,17 +216,20 @@ final class RecipeCodec {
      * 所以统一写成平级的 any 数组，单候选也是长度 1 的数组，不引入「单候选走 id、多候选走 any」的第二形状。
      * </p>
      *
-     * @param accepted 归并后的候选，第一个的顺序决定数量与催化剂判定。
-     * @param chance   概率。
-     * @param catalyst 是否为不消耗输入。
+     * @param accepted       归并后的候选，第一个的顺序决定数量与催化剂判定。
+     * @param chance         概率。
+     * @param catalyst       是否为不消耗输入。
+     * @param routingCircuit 是否明确是 GT 编程电路的非消耗选路槽。
      * @return 槽位。
      */
-    private static Map<String, Object> itemSlot(List<ItemStack> accepted, int chance, boolean catalyst) {
+    private static Map<String, Object> itemSlot(List<ItemStack> accepted, int chance, boolean catalyst,
+        boolean routingCircuit) {
         Map<String, Object> slot = new LinkedHashMap<>();
         slot.put("any", anyOf(accepted));
         int size = accepted.get(0).stackSize;
         if (size > 1) slot.put("n", size);
         if (catalyst) slot.put("catalyst", true);
+        if (routingCircuit) slot.put("routingCircuit", true);
         putChance(slot, chance);
         if (accepted.size() > MAX_CANDIDATES) slot.put("anyTotal", accepted.size());
         return slot;
