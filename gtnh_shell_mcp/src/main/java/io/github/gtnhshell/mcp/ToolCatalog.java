@@ -57,7 +57,7 @@ public final class ToolCatalog {
         + "核对 gt.eu（EU/t）、amp、ticks、condition 和 specialItem。incomplete 表示读取不全，不能比价或排除路线。";
 
     /** 只有合成查询能用来判断原料断供。 */
-    private static final String RECIPE_DESCRIPTION = "默认 previews 只给少量样本，不是最优排序。先用 run_find_items 批查库存，只展开缺口。"
+    private static final String RECIPE_DESCRIPTION = "默认 previews 只给样本，不是最优排序。核对 out 的实际 id，NEI 可能混入其他产物。若有 previewOffset，样本不从头开始，查全须从 type 的 offset=0 开始。先用 run_find_items 批查库存，只展开缺口。"
         + "已有可行路线也要比较上游允许的普通件、贴片件等。复用已查全的配方，只查未知候选（一个用 target，多个用 targets）。按等量成品和整批次数比较原料消耗；同名不等于可替换。"
         + "任一必需槽的全部候选均不可行才可据此排除该配方；候选截断、遗漏类型或配方时不能断言断供。"
         + LOOKUP_DESCRIPTION;

@@ -145,6 +145,22 @@ public final class ResourceGameTests {
                 assertAtLeast(1, deep.get("total"), "total");
             });
             total++;
+            passed += check("recipe_smd_diode_output", () -> {
+                String diode = "item:gregtech:gt.metaitem.03:32016";
+                Map<String, Object> result = RecipeLookup.find(RecipeDirection.RECIPES, diode, null, 0, 4, 30, 4, 2000);
+                for (Object entry : (List<?>) result.get("groups")) {
+                    if (!(entry instanceof Map<?, ?>group) || !"gt.recipe.assembler".equals(group.get("type")))
+                        continue;
+                    Map<?, ?> first = (Map<?, ?>) ((List<?>) group.get("previews")).get(0);
+                    for (Object row : (List<?>) first.get("out")) {
+                        for (Object item : (List<?>) ((Map<?, ?>) row).get("any")) {
+                            if (diode.equals(((Map<?, ?>) item).get("id"))) return;
+                        }
+                    }
+                }
+                throw new AssertionError("贴片二极管预览无精确产出");
+            });
+            total++;
             passed += check("recipe_summary_iron", () -> {
                 Map<String, Object> result = RecipeLookup
                     .find(RecipeDirection.RECIPES, "item:minecraft:iron_ingot:0", null, 0, 20, 12, 5);

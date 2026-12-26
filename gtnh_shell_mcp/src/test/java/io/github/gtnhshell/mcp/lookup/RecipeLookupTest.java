@@ -16,6 +16,17 @@ import org.junit.jupiter.api.Test;
 class RecipeLookupTest {
 
     @Test
+    void exactOutputAfterTenAliasesIsReachableButSearchIsBounded() {
+        Map<String, Object> other = Map.of("out", List.of(Map.of("any", List.of(Map.of("id", "ordinary")))));
+        Map<String, Object> exact = Map.of("out", List.of(Map.of("any", List.of(Map.of("id", "smd")))));
+        assertEquals(10, RecipeLookup.firstOutput("smd", 11, index -> index == 10 ? exact : other));
+        assertEquals(-1, RecipeLookup.firstOutput("smd", 1000, index -> {
+            assertTrue(index < 16);
+            return other;
+        }));
+    }
+
+    @Test
     void previewBudgetCoversDifferentTypesFirst() {
         int[] totals = { 40, 0, 1, 10 };
         assertArrayEquals(new int[] { 2, 0, 1, 1 }, RecipeLookup.previewCounts(totals, 4, 4));

@@ -60,6 +60,9 @@ public final class RecipeLookup {
     /** 判断图形类型时每类最多抽样几条配方。 */
     private static final int GRAPHIC_PROBE = 3;
 
+    /** NEI 可能先列出同矿词的其他产物，限制每组向前查找精确产出的成本。 */
+    private static final int OUTPUT_PROBE = 16;
+
     /** 用紧凑 JSON 长度限制默认样本，不裁切单个配方。 */
     private static final Gson JSON = new Gson();
 
@@ -272,7 +275,23 @@ public final class RecipeLookup {
             group.put("type", type);
             group.put("recipeTotal", totals[i]);
             group.put("machineTotal", foldMachines(type, handlers).size());
-            previewChars = addPreviews(group, recipesOf(handlers, 0, counts[i]), totals[i], previewChars);
+            List<Map<String, Object>> samples = recipesOf(handlers, 0, counts[i]);
+            if (previewChars > 0 && previewChars != Integer.MAX_VALUE
+                && !samples.isEmpty()
+                && !produces(samples.get(0), target)) {
+                int match = firstOutput(
+                    target,
+                    totals[i],
+                    index -> index < samples.size() ? samples.get(index) : recipesOf(handlers, index, 1).get(0));
+                if (match > 0) {
+                    group.put("previewOffset", match);
+                    previewChars = addPreviews(group, recipesOf(handlers, match, counts[i]), totals[i], previewChars);
+                    group.put("previewLimit", "精确产出优先，查全从 type 的 offset=0 开始");
+                    result.add(group);
+                    continue;
+                }
+            }
+            previewChars = addPreviews(group, samples, totals[i], previewChars);
             result.add(group);
         }
         Map<String, Object> out = new LinkedHashMap<>();
@@ -281,6 +300,27 @@ public final class RecipeLookup {
         out.put("groups", result);
         putPage(out, page, "groupsTruncated");
         return out;
+    }
+
+    /** 首条不是目标产物时，只检查有限的后续记录；找不到不等于断供。 */
+    static int firstOutput(String target, int total, java.util.function.IntFunction<Map<String, Object>> read) {
+        for (int index = 1; index < Math.min(total, OUTPUT_PROBE); index++) {
+            if (produces(read.apply(index), target)) return index;
+        }
+        return -1;
+    }
+
+    /** 同矿词可用于同一输入槽，不代表配方产出了查询的物品。 */
+    private static boolean produces(Map<String, Object> recipe, String target) {
+        if (Boolean.TRUE.equals(recipe.get("incomplete")) || !(recipe.get("out") instanceof List<?>outputs))
+            return false;
+        for (Object output : outputs) {
+            if (!(output instanceof Map<?, ?>slot) || !(slot.get("any") instanceof List<?>candidates)) continue;
+            for (Object candidate : candidates) {
+                if (candidate instanceof Map<?, ?>item && target.equals(item.get("id"))) return true;
+            }
+        }
+        return false;
     }
 
     /** 摘要与详情的偏移量单位不同，但下一页与截断标志必须一致。 */
