@@ -1,10 +1,11 @@
 # 桥契约（kernel ↔ mcp）
 
-> 状态：已定稿（2026-12-08，v4）· 本文件是两家唯一要一致的执行接口，改它先补用例。
+> 状态：已定稿（2026-12-26，v6）· 本文件是两家唯一要一致的执行接口，改它先补用例。
 >
 > v3 增补：`probe`、`listItems`、`findItems` 三个门面方法与对应操作码 5/6/7。
 > v4 增补：`move`、`clean`、`setCircuit` 三个门面方法与操作码 8/9/10。
 > v5 增补：`collect` 门面方法与操作码 11。
+> v6 增补：`move` 增加颜色重载；内核网络版本 4，拒绝旧服务端静默忽略颜色。
 
 ## 为什么走网络包
 
@@ -26,6 +27,7 @@
   public static String listItems(String console, String target, String channel, boolean merge, boolean nbt, int offset, int limit)
   public static String findItems(String console, String query, int matched, String idsJson, String target, String channel, boolean merge, boolean nbt, int offset, int limit, int sourceLimit)
   public static String move(String console, String from, String to, String item, long count, String nbt, String fromSlot, String toSlot, String fromHatch, String toHatch, int steps)
+  public static String move(String console, String from, String to, String item, long count, String nbt, String fromSlot, String toSlot, String fromHatch, String toHatch, String toColor, int steps)
   public static String clean(String console, String from, String to, String scope, int kindsLimit, long maxItem, long maxFluid, int steps)
   public static String setCircuit(String console, String target, int circuit)
   public static String collect(String console, String target, String to, String expectJson, String channel, int idleTicks, int stepsLimit)
@@ -33,6 +35,13 @@
 ```
 
 `findItems` 的 `idsJson` 是 JSON 数组文本（如 `["item:minecraft:iron_ingot:0"]`）；桥已经把查询词筛成 id，内核不做字符串匹配。
+
+### 机器能力与投料（v6）
+
+- 名称按实时类型、结构、序号和配方电压生成，不作地址。机器保留 `displayName`，提供 `machineType`、`multiblock`、`mode`、`recipeMap`、`tier` 和 `energyHatchTiers`。未知不能当成满足要求。
+- `probe` 的 `virtualCircuit` 用于判断能否直接设置选路电路，不替代消耗品；`cleanroom` 报环境状态、是否满足、洁净度百分比和原因，不保证配方能启动。仓的 `colorId` 按 GT 染料编号（-1 未染色、0 黑、1 红、15 白），`color` 用规范名；`sharedWith` 仅覆盖同控制台已加载机器，不改变权限。
+- `move` 的 `toColor` 仅用于多方块目标，物品、流体通用。可选名和用例见 `machine-cases.json`。省略时只自动投未染色仓，明确指定目标仓槽则不限颜色；两者都给必须一致，冲突不取料。容量不足不跨色。旧重载等价于传 null。新桥不可用旧重载绕过颜色安全要求。清场和收取仍处理所有颜色。非法颜色（含空串）或非多方块传色返回 `bad_argument`，颜色冲突返回 `color_conflict`，`hatchColors` 按 `{hatch,color}` 配对列出候选。
+- `sharedWith` 按 `{id,name,hatch}` 标记对方绑定和仓键；`hatchCoverage` 给出 `hatches`、`shared`、`checkedBindings` 和 `incompleteIds`。`virtualCircuit` 各项包含 `hatch`、`slot`、`supported`、`circuit`、`status`；单方块仓键为 null。超净间 `requirementMet` 未知或不适用为 null，`cleannessPercent` 为 0–100 或 null。
 `collect` 的 `expectJson` 同理，是主产物名单的 JSON 数组文本；空串表示不检查。
 
 约束：

@@ -1,0 +1,14 @@
+{
+  "colors": ["white","orange","magenta","light_blue","yellow","lime","pink","gray","light_gray","cyan","purple","blue","brown","green","red","black","uncolored"],
+  "invalidColors": ["unknown","scarlet","17"],
+  "moves": [
+    {"hatch":"uncolored","explicit":false,"allowed":true},
+    {"hatch":"red","explicit":false,"allowed":false},
+    {"hatch":"red","explicit":true,"allowed":true},
+    {"hatch":"red","explicit":true,"toColor":"blue","allowed":false},
+    {"hatch":"red","explicit":false,"toColor":"red","allowed":true},
+    {"hatch":"unknown","explicit":false,"allowed":false}
+  ],
+  "probeFields": ["virtualCircuit","cleanroom"],
+  "hatchFields": ["color","colorId","sharedWith"]
+}
