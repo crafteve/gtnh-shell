@@ -10,6 +10,8 @@ import java.util.Set;
 
 import net.minecraft.item.ItemStack;
 
+import com.google.gson.Gson;
+
 import codechicken.nei.ItemList;
 import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.GuiCraftingRecipe;
@@ -24,8 +26,7 @@ import io.github.gtnhshell.mcp.protocol.ToolExecutionException;
  * 配方与用途查询：按 NEI 的配方类型分组，机器折叠后分页返回。
  *
  * <p>
- * 没有锁定类型时只返回类型清单（粗查，默认不预览配方）；
- * 锁定类型后返回该类型的全部机器与可翻页的配方（细查）。
+ * 摘要按类型分页，预览额度优先覆盖不同类型；锁定类型后按配方分页，首屏附机器列表。
  * </p>
  */
 public final class RecipeLookup {
@@ -45,9 +46,6 @@ public final class RecipeLookup {
     /** 粗查每组预览配方上限。 */
     public static final int MAX_PER_GROUP = 10;
 
-    /** 粗查每组默认预览条数：0 表示不预览，只给类型清单。 */
-    public static final int DEFAULT_PER_GROUP = 0;
-
     /**
      * 有结构但对 AI 毫无价值的配方类型：铺量极大、信息密度极低。
      *
@@ -62,6 +60,9 @@ public final class RecipeLookup {
     /** 判断图形类型时每类最多抽样几条配方。 */
     private static final int GRAPHIC_PROBE = 3;
 
+    /** 用紧凑 JSON 长度限制默认样本，不裁切单个配方。 */
+    private static final Gson JSON = new Gson();
+
     /** 工具类不实例化。 */
     private RecipeLookup() {}
 
@@ -71,8 +72,8 @@ public final class RecipeLookup {
      * @param direction     查询方向。
      * @param rawTarget     契约 id。
      * @param type          锁定的配方类型；为空表示粗查。
-     * @param offset        起始下标，仅锁定模式使用。
-     * @param limit         返回条数，仅锁定模式使用。
+     * @param offset        摘要的类型起点或详情的配方起点。
+     * @param limit         摘要本页预览总额度或详情配方条数。
      * @param limitGroups   粗查最多列出的类型数。
      * @param limitPerGroup 粗查每组预览条数。
      * @return 查询结果。
@@ -80,19 +81,21 @@ public final class RecipeLookup {
      */
     public static Map<String, Object> find(RecipeDirection direction, String rawTarget, String type, int offset,
         int limit, int limitGroups, int limitPerGroup) throws ToolExecutionException {
+        // 游戏内显式预览不受工具的默认样本预算约束，详情页大小只用于锁定类型的查询。
+        int pageLimit = type == null || type.isBlank() ? MAX_GROUPS * MAX_PER_GROUP : limit;
+        return find(direction, rawTarget, type, offset, pageLimit, limitGroups, limitPerGroup, Integer.MAX_VALUE);
+    }
+
+    /**
+     * 工具批查时每个目标独立限制样本字符数，避免首个复杂目标耗尽整批预算。详情不受此限制。
+     */
+    public static Map<String, Object> find(RecipeDirection direction, String rawTarget, String type, int offset,
+        int limit, int limitGroups, int limitPerGroup, int previewChars) throws ToolExecutionException {
         if (!ItemList.loadFinished) {
             throw new ToolExecutionException("not_ready", "The item list is still loading; retry shortly.");
         }
         ItemStack target = TargetResolver.resolve(rawTarget);
         List<IRecipeHandler> handlers = query(direction, target);
-        if (handlers.isEmpty()) {
-            Map<String, Object> empty = new LinkedHashMap<>();
-            empty.put("target", rawTarget);
-            empty.put("groupTotal", 0);
-            empty.put("groups", new ArrayList<>());
-            empty.put("groupsTruncated", false);
-            return empty;
-        }
         int[] skipped = new int[1];
         Map<String, List<IRecipeHandler>> groups = filterUseless(groupByType(handlers), skipped);
         String lockType = type == null ? "" : type.trim();
@@ -101,8 +104,11 @@ public final class RecipeLookup {
             out = summary(
                 rawTarget,
                 groups,
+                offset,
+                limit,
                 clamp(limitGroups, 1, MAX_GROUPS, DEFAULT_GROUPS),
-                Math.min(Math.max(limitPerGroup, 0), MAX_PER_GROUP));
+                Math.min(Math.max(limitPerGroup, 0), MAX_PER_GROUP),
+                previewChars);
         } else {
             out = detail(rawTarget, groups, lockType, Math.max(0, offset), clamp(limit, 1, MAX_LIMIT, DEFAULT_LIMIT));
         }
@@ -135,8 +141,7 @@ public final class RecipeLookup {
      * 丢掉对 AI 没用的类型：铺量黑名单，以及输入输出全空的纯图形类型。
      *
      * <p>
-     * 图形判定按抽样做：一个类型里只要有一条配方带输入或输出，就认为它有结构。
-     * 这样不依赖维护一份易变的类型名单，GTNH 更新或者换了样本也不会漏。
+     * 图形判定只检查样本，读取失败不能当作空槽。
      * </p>
      *
      * @param groups  按类型分好的处理器。
@@ -166,23 +171,22 @@ public final class RecipeLookup {
         int probed = 0;
         boolean sawAnyRecipe = false;
         for (IRecipeHandler handler : handlers) {
-            int total;
-            try {
-                total = handler.numRecipes();
-            } catch (RuntimeException failure) {
-                continue;
-            }
-            for (int index = 0; index < Math.min(total, GRAPHIC_PROBE); index++) {
+            int total = handler.numRecipes();
+            for (int index = 0; index < total && probed < GRAPHIC_PROBE; index++) {
                 sawAnyRecipe = true;
                 probed++;
                 Map<String, Object> recipe = RecipeCodec.encode(handler, index);
-                boolean emptyIn = isEmpty(recipe.get("in"));
-                boolean emptyOut = isEmpty(recipe.get("out"));
-                if (!emptyIn || !emptyOut) return false;
+                if (!isGraphicSample(recipe)) return false;
             }
             if (probed >= GRAPHIC_PROBE) break;
         }
         return sawAnyRecipe;
+    }
+
+    /** 只有可靠读出的空配方才支持过滤，不能把异常当成没有配方。 */
+    static boolean isGraphicSample(Map<String, Object> recipe) {
+        return !Boolean.TRUE.equals(recipe.get("incomplete")) && isEmpty(recipe.get("in"))
+            && isEmpty(recipe.get("out"));
     }
 
     /**
@@ -212,53 +216,89 @@ public final class RecipeLookup {
     }
 
     /**
-     * 粗查：默认只给类型清单（类型、分类、配方数、机器数），不预览任何配方。
-     *
-     * <p>
-     * 摘要不是配方内容：没锁定类型时看得到「有哪几类配方、各类多少条」，
-     * 看不到配方本身，也就不能据此断言「造不出来」。要判断得锁定 type 翻页看全。
-     * </p>
+     * 轮流给本页每个类型分配预览名额，避免第一个大类挤掉其他路线。
+     */
+    static int[] previewCounts(int[] totals, int budget, int perGroup) {
+        int[] counts = new int[totals.length];
+        for (int round = 0; round < perGroup && budget > 0; round++) {
+            for (int i = 0; i < totals.length && budget > 0; i++) {
+                if (round >= totals[i]) continue;
+                counts[i]++;
+                budget--;
+            }
+        }
+        return counts;
+    }
+
+    /**
+     * 只物化额度内的配方，复用详情编码以保留输入候选、产率和机器条件。
      *
      * @param target        目标 id。
      * @param groups        分组。
+     * @param offset        类型起点。
+     * @param budget        该目标可展示的配方总数。
      * @param limitGroups   最多类型数。
+     * @param previewChars  本页样本字符额度。
      * @param limitPerGroup 每组预览条数；0 表示不预览。
      * @return 结果。
      */
-    private static Map<String, Object> summary(String target, Map<String, List<IRecipeHandler>> groups, int limitGroups,
-        int limitPerGroup) {
+    private static Map<String, Object> summary(String target, Map<String, List<IRecipeHandler>> groups, int offset,
+        int budget, int limitGroups, int limitPerGroup, int previewChars) {
+        Paging page = Paging.of(groups.size(), offset, limitGroups);
+        List<String> types = new ArrayList<>(groups.keySet()).subList(page.from, page.to);
+        int[] totals = new int[types.size()];
+        for (int i = 0; i < types.size(); i++) totals[i] = totalRecipes(groups.get(types.get(i)));
+        int[] counts = previewCounts(totals, budget, limitPerGroup);
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Map.Entry<String, List<IRecipeHandler>> entry : groups.entrySet()) {
-            if (result.size() >= limitGroups) break;
-            List<IRecipeHandler> handlers = entry.getValue();
-            String type = entry.getKey();
-            int recipeTotal = totalRecipes(handlers);
+        for (int i = 0; i < types.size(); i++) {
+            String type = types.get(i);
+            List<IRecipeHandler> handlers = groups.get(type);
             Map<String, Object> group = new LinkedHashMap<>();
             group.put(
                 "category",
                 handlers.get(0)
                     .getRecipeName());
             group.put("type", type);
-            group.put("recipeTotal", recipeTotal);
+            group.put("recipeTotal", totals[i]);
             group.put("machineTotal", foldMachines(type, handlers).size());
-            if (limitPerGroup > 0) {
-                List<Map<String, Object>> previews = recipesOf(handlers, 0, limitPerGroup);
-                group.put("previews", previews);
-                group.put("previewsShown", previews.size());
-                group.put("previewsTruncated", previews.size() < recipeTotal);
-            }
+            previewChars = addPreviews(group, recipesOf(handlers, 0, counts[i]), totals[i], previewChars);
             result.add(group);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("target", target);
         out.put("groupTotal", groups.size());
         out.put("groups", result);
-        out.put("groupsTruncated", groups.size() > limitGroups);
+        putPage(out, page, "groupsTruncated");
         return out;
     }
 
+    /** 摘要与详情的偏移量单位不同，但下一页与截断标志必须一致。 */
+    static void putPage(Map<String, Object> out, Paging page, String truncatedKey) {
+        out.put("offset", page.from);
+        if (page.nextOffset != null) out.put("nextOffset", page.nextOffset);
+        out.put(truncatedKey, page.nextOffset != null);
+    }
+
+    /** 仅保留连续前缀，续查的偏移量就是已展示条数，不能跳过放不下的配方。 */
+    static int addPreviews(Map<String, Object> group, List<Map<String, Object>> samples, int total, int chars) {
+        int shown = 0;
+        for (Map<String, Object> recipe : samples) {
+            if (chars != Integer.MAX_VALUE) {
+                int cost = JSON.toJson(recipe)
+                    .length() + (shown == 0 ? 2 : 1);
+                if (cost > chars) break;
+                chars -= cost;
+            }
+            shown++;
+        }
+        if (shown > 0) group.put("previews", List.copyOf(samples.subList(0, shown)));
+        if (shown < total) group.put("remaining", total - shown);
+        if (shown < samples.size()) group.put("previewLimit", "按 type 续查，offset=" + shown);
+        return chars;
+    }
+
     /**
-     * 细查：锁定一个类型，返回全部机器与分页配方。
+     * 细查：锁定一个类型，首屏返回全部机器，续页只给配方和机器数。
      *
      * @param target 目标 id。
      * @param groups 分组。
@@ -269,36 +309,22 @@ public final class RecipeLookup {
      */
     private static Map<String, Object> detail(String target, Map<String, List<IRecipeHandler>> groups, String type,
         int offset, int limit) {
-        List<IRecipeHandler> handlers = groups.get(type);
+        List<IRecipeHandler> handlers = groups.getOrDefault(type, List.of());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("target", target);
-        if (handlers == null) {
-            out.put("type", type);
-            out.put("machines", new ArrayList<>());
-            out.put("machineTotal", 0);
-            out.put("recipes", new ArrayList<>());
-            out.put("recipeTotal", 0);
-            out.put("offset", offset);
-            out.put("recipesTruncated", false);
-            return out;
-        }
-        List<Map<String, Object>> machines = foldMachines(type, handlers);
+        List<Map<String, Object>> machines = handlers.isEmpty() ? List.of() : foldMachines(type, handlers);
         int total = totalRecipes(handlers);
-        int from = Math.min(offset, total);
-        List<Map<String, Object>> recipes = recipesOf(handlers, from, limit);
-        out.put(
+        Paging page = Paging.of(total, offset, limit);
+        if (!handlers.isEmpty()) out.put(
             "category",
             handlers.get(0)
                 .getRecipeName());
         out.put("type", type);
-        out.put("machines", machines);
+        if (page.from == 0) out.put("machines", machines);
         out.put("machineTotal", machines.size());
-        out.put("recipes", recipes);
+        out.put("recipes", recipesOf(handlers, page.from, page.size()));
         out.put("recipeTotal", total);
-        out.put("offset", from);
-        int next = from + recipes.size();
-        if (next < total) out.put("nextOffset", next);
-        out.put("recipesTruncated", next < total);
+        putPage(out, page, "recipesTruncated");
         return out;
     }
 

@@ -11,6 +11,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import codechicken.nei.PositionedStack;
+import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.StackInfo;
 
 /**
@@ -46,17 +47,38 @@ final class RecipeCodec {
      * @param index   配方下标。
      * @return 配方数据。
      */
-    static Map<String, Object> encode(codechicken.nei.recipe.IRecipeHandler handler, int index) {
+    static Map<String, Object> encode(IRecipeHandler handler, int index) {
         Map<String, Object> out = new LinkedHashMap<>();
         List<Map<String, Object>> inputs = new ArrayList<>();
         List<Map<String, Object>> outputs = new ArrayList<>();
-        GtRecipeView gt = GtRecipeView.of(handler, index);
-        if (gt != null) {
-            fillGt(handler, index, gt, inputs, outputs);
-            Map<String, Object> meta = gtMetadata(gt);
-            if (!meta.isEmpty()) out.put("gt", meta);
-        } else {
-            fillNei(handler, index, inputs, outputs);
+        try {
+            appendSlots(handler.getIngredientStacks(index), inputs);
+        } catch (RuntimeException failure) {
+            inputs.clear();
+            out.put("incomplete", true);
+            out.put(
+                "inputError",
+                failure.getClass()
+                    .getSimpleName());
+        }
+        try {
+            GtRecipeView gt = GtRecipeView.of(handler, index);
+            if (gt != null) {
+                fillGt(gt, outputs);
+                Map<String, Object> meta = gtMetadata(gt);
+                if (!meta.isEmpty()) out.put("gt", meta);
+            } else {
+                Map<String, Object> result = neiSlot(handler.getResultStack(index));
+                if (result != null) outputs.add(result);
+                appendSlots(handler.getOtherStacks(index), outputs);
+            }
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            outputs.clear();
+            out.put("incomplete", true);
+            out.put(
+                "outputError",
+                failure.getClass()
+                    .getSimpleName());
         }
         out.put("in", inputs);
         out.put("out", outputs);
@@ -64,7 +86,7 @@ final class RecipeCodec {
     }
 
     /**
-     * 用 NEI 槽位填输入、用 GT 原始数据填输出与元数据。
+     * 用 GT 原始数据填输出。
      *
      * <p>
      * 输入必须走 NEI：GT 的通配（如「任意 EV 电路板」）在 mInputs 里只剩一个代表物品，
@@ -72,22 +94,10 @@ final class RecipeCodec {
      * 混在其它槽里、还会因布局截断（实测珠海渔场 31 个输出只剩 25 个），所以输出照旧读 mOutputs。
      * </p>
      *
-     * @param handler 配方处理器。
-     * @param index   配方下标。
      * @param gt      GT 视图。
-     * @param inputs  输入列表。
      * @param outputs 输出列表。
      */
-    private static void fillGt(codechicken.nei.recipe.IRecipeHandler handler, int index, GtRecipeView gt,
-        List<Map<String, Object>> inputs, List<Map<String, Object>> outputs) {
-        try {
-            for (PositionedStack positioned : handler.getIngredientStacks(index)) {
-                Map<String, Object> slot = neiSlot(positioned);
-                if (slot != null) inputs.add(slot);
-            }
-        } catch (RuntimeException failure) {
-            // 取输入槽失败不影响输出与元数据。
-        }
+    private static void fillGt(GtRecipeView gt, List<Map<String, Object>> outputs) {
         if (gt.outputs != null) {
             for (int slot = 0; slot < gt.outputs.length; slot++) {
                 ItemStack stack = gt.outputs[slot];
@@ -104,29 +114,11 @@ final class RecipeCodec {
         }
     }
 
-    /**
-     * 用 NEI 槽位填输入输出，没有 GT 元数据。
-     *
-     * @param handler 配方处理器。
-     * @param index   配方下标。
-     * @param inputs  输入列表。
-     * @param outputs 输出列表。
-     */
-    private static void fillNei(codechicken.nei.recipe.IRecipeHandler handler, int index,
-        List<Map<String, Object>> inputs, List<Map<String, Object>> outputs) {
-        try {
-            for (PositionedStack stack : handler.getIngredientStacks(index)) {
-                Map<String, Object> slot = neiSlot(stack);
-                if (slot != null) inputs.add(slot);
-            }
-            Map<String, Object> result = neiSlot(handler.getResultStack(index));
-            if (result != null) outputs.add(result);
-            for (PositionedStack stack : handler.getOtherStacks(index)) {
-                Map<String, Object> slot = neiSlot(stack);
-                if (slot != null) outputs.add(slot);
-            }
-        } catch (RuntimeException failure) {
-            // 单个处理器取槽失败不影响其它配方。
+    /** 空槽不占材料，读取异常由调用方标记，不能把半份配方当作完整用量。 */
+    private static void appendSlots(Iterable<PositionedStack> stacks, List<Map<String, Object>> slots) {
+        for (PositionedStack stack : stacks) {
+            Map<String, Object> slot = neiSlot(stack);
+            if (slot != null) slots.add(slot);
         }
     }
 
@@ -339,18 +331,16 @@ final class RecipeCodec {
         if (gt.amp > 0) meta.put("amp", gt.amp);
         List<String> tips = tips(gt.tips);
         // 超净间/低重力这类条件不在 neiDesc 里，是 mSpecialItems 特殊槽位，补成文字。
-        if (gt.specialItem != null && tips.size() < MAX_TIPS) {
+        if (gt.specialItem != null) {
             String special = gt.specialItem.getDisplayName();
             if (special != null && !special.trim()
                 .isEmpty()) {
-                tips.add(special.trim());
+                meta.put("specialItem", text(special.trim()));
             }
         }
         // mSpecialValue 分段：负数表示特殊条件，正数表示热量（工业高炉）。
         String condition = specialCondition(gt);
-        if (condition != null && tips.size() < MAX_TIPS) {
-            tips.add(condition);
-        }
+        if (condition != null) meta.put("condition", condition);
         if (!tips.isEmpty()) meta.put("tips", tips);
         return meta;
     }

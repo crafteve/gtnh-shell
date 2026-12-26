@@ -27,10 +27,10 @@ import io.github.gtnhshell.mcp.protocol.ToolExecutionException;
 import io.github.gtnhshell.mcp.protocol.ToolExecutor;
 
 /**
- * 工具目录：本地知识查询（find_）与需要游戏服务端执行的操作（run_、job_）。
+ * 工具目录：本地知识查询（search_）与需要游戏服务端执行的操作（run_、job_）。
  *
  * <p>
- * 前缀即执行域：find_ 完全不碰服务端；run_ 发起一次服务端执行，可能当场出结果，
+ * 前缀即执行域：search_ 完全不碰服务端；run_ 发起一次服务端执行，可能当场出结果，
  * 也可能变成工单；job_ 只操作已经存在的工单。
  */
 public final class ToolCatalog {
@@ -51,18 +51,25 @@ public final class ToolCatalog {
     public static final String SEARCH_USAGES_TOOL = "search_usages";
 
     /** 合成和用途共用查询规则，不共用断供判断。 */
-    private static final String LOOKUP_DESCRIPTION = "摘要默认只给类型清单（type、category、recipeTotal、machineTotal）。"
-        + "要看配方必须锁定 type 并翻页，直到 nextOffset 消失、recipesTruncated 为 false。"
-        + "catalyst 槽不消耗，但机器上仍需该物品存在。"
-        + "machines 是这条配方允许的机器类型，不代表世界里已绑定；实际可用机器用 run_list_bindings + run_probe 确认，未绑定视为不可用。"
-        + "槽位 any 数组里任意一个候选都能满足这一格，候选无主次；any 最多 16 个，anyTotal 是截断前总数，顺序为 NEI 首次出现顺序；同一槽的候选视为同数量、同性质。"
-        + "any 里的候选只表示「配方接受它」，不代表你手上或网络里有。"
-        + "批量 targets 时每个目标各自处理，返回 {results: [...]}，与单目标同形状；单个目标失败只让该项带 error。只读。";
+    private static final String LOOKUP_DESCRIPTION = "只读，逐目标看 results 或其中的 error。摘要按类型分页；remaining 表示未展示条数，补查传 type、offset=已展示条数。"
+        + "两种分页都把 nextOffset 传回 offset；详情末页 recipesTruncated=false。需核对机器时从 type 详情 offset=0 开始，只有该页带 machines，machinesFrom 引用同批目标 id；用 run_list_bindings 和 run_probe 核实。"
+        + "输入每槽 any 任选其一，顺序非优先级；anyTotal 表示截断前总数。n 默认1件，流体按mB，p 为百分比，catalyst 需在场但不消耗。"
+        + "核对 gt.eu（EU/t）、amp、ticks、condition 和 specialItem。incomplete 表示读取不全，不能比价或排除路线。";
 
     /** 只有合成查询能用来判断原料断供。 */
-    private static final String RECIPE_DESCRIPTION = "不能仅凭摘要判断造不出来。任一必需槽的全部候选均不可行，则该配方不可行。" + "候选被截断时不能据此排除该槽。"
-        + "判断断供：该物品全部配方都不通，并且已搜过同名变体——先 search_items 搜中文名，再按「普通件、贴片件、晶圆直做」等路线筛出同功能件，逐个查配方。"
+    private static final String RECIPE_DESCRIPTION = "默认 previews 只给少量样本，不是最优排序。先用 run_find_items 批查库存，只展开缺口。"
+        + "即使已有可行配方，也要对上游允许的普通件、贴片件等用 targets 批查，按等量成品比较原料消耗；同名不等于可替换。"
+        + "任一必需槽的全部候选均不可行才可据此排除该配方；候选截断、遗漏类型或配方时不能断言断供。"
         + LOOKUP_DESCRIPTION;
+
+    /** 默认样本按目标均分，给每个候选留出比较机会。 */
+    private static final int BATCH_PREVIEWS = 16;
+
+    /** 单目标不占满批次额度，避免简单查找返回整本配方。 */
+    private static final int TARGET_PREVIEWS = 4;
+
+    /** 默认只限制样本 JSON 字符数，目录、错误和续查信息不计入。 */
+    private static final int BATCH_PREVIEW_CHARS = 6_000;
 
     /** 配方批量查询最多几个目标。 */
     private static final int MAX_TARGETS = 16;
@@ -134,21 +141,18 @@ public final class ToolCatalog {
                 "搜索 NEI 已加载的物品与流体。返回契约 id（item:<注册名>:<meta> 或 fluid:<名字>），可喂给配方查询。也可直接传契约 id 做精确匹配；批量核对多个原料请用 run_find_items 的 queries（最多 32 个）。只读，分页。",
                 schema(properties, Collections.singletonList("query"))));
         Map<String, Object> recipeProperties = new LinkedHashMap<>();
-        recipeProperties.put("target", property("string", "契约 id；优先传 search_items 返回的 id，不要重打名字", 256));
+        recipeProperties.put("target", property("string", "单个契约 id，例 item:minecraft:iron_ingot:0；与 targets 二选一。", 256));
         recipeProperties
             .put("targets", stringArray("一次查多个目标的契约 id 数组，与 target 二选一，最多 16 个；批量核对多个候选原料比逐个查快", MAX_TARGETS));
-        recipeProperties.put("type", property("string", "锁定上一次摘要返回的某个配方类型 id。", 256));
-        recipeProperties.put("offset", boundedInteger("配方偏移，仅在给了 type 时使用。", 0, 1_000_000));
+        recipeProperties.put("type", property("string", "传摘要中的 type 看详情，例 crafting；批查时所有目标共用。", 256));
+        recipeProperties.put("offset", boundedInteger("从0起，摘要按类型、详情按配方；换类型重置。", 0, 1_000_000));
         recipeProperties.put("limit", boundedInteger("每页配方数，仅在给了 type 时使用（默认 20，上限 50）。", 1, RecipeLookup.MAX_LIMIT));
         recipeProperties.put(
             "limitGroups",
-            boundedInteger(
-                "摘要模式下列多少种配方类型，默认 30、上限 30；超过时看 groupTotal 与 groupsTruncated，必要时拆细查询",
-                1,
-                RecipeLookup.MAX_GROUPS));
+            boundedInteger("摘要每页类型数，默认30；groupsTruncated 时用 nextOffset 续查。", 1, RecipeLookup.MAX_GROUPS));
         recipeProperties.put(
             "limitPerGroup",
-            boundedInteger("摘要模式下每种类型预览几条配方，默认 0 = 不预览，只给类型清单；预览不是全部，判死必须锁 type 翻页看全", 0, RecipeLookup.MAX_PER_GROUP));
+            boundedInteger("摘要每类预览数：省略时合成限量比较、用途仅目录；0 只看目录，1–10 显式展开，批查慎用。", 0, RecipeLookup.MAX_PER_GROUP));
         result.add(
             new ToolDefinition(
                 SEARCH_RECIPES_TOOL,
@@ -479,26 +483,48 @@ public final class ToolCatalog {
         int offset = integerArgument(arguments, "offset", 0, 0, 1_000_000);
         int limit = integerArgument(arguments, "limit", RecipeLookup.DEFAULT_LIMIT, 1, RecipeLookup.MAX_LIMIT);
         int groups = integerArgument(arguments, "limitGroups", RecipeLookup.DEFAULT_GROUPS, 1, RecipeLookup.MAX_GROUPS);
+        List<String> terms = target == null ? targets : Collections.singletonList(target);
+        boolean compare = direction == RecipeDirection.RECIPES && arguments.get("limitPerGroup") == null;
         int perGroup = integerArgument(
             arguments,
             "limitPerGroup",
-            RecipeLookup.DEFAULT_PER_GROUP,
+            compare ? TARGET_PREVIEWS : 0,
             0,
             RecipeLookup.MAX_PER_GROUP);
-        List<String> terms = target == null ? targets : Collections.singletonList(target);
+        int samples = compare ? defaultSamples(terms.size()) : groups * perGroup;
+        int pageLimit = type == null || type.isBlank() ? samples : limit;
+        int previewChars = compare ? BATCH_PREVIEW_CHARS / terms.size() : Integer.MAX_VALUE;
         try {
             List<Map<String, Object>> results = LookupQueue.submit(() -> {
                 List<Map<String, Object>> collected = new ArrayList<>(terms.size());
                 for (String term : terms) {
-                    collected.add(lookupOne(direction, term, type, offset, limit, groups, perGroup));
+                    collected.add(lookupOne(direction, term, type, offset, pageLimit, groups, perGroup, previewChars));
                 }
                 return collected;
             }, LOOKUP_TIMEOUT_MILLIS);
+            if (results.size() > 1) shareMachines(results);
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("results", results);
             return out;
         } catch (TimeoutException timeout) {
             throw new ToolExecutionException("timeout", "The lookup queue did not finish before the deadline.");
+        }
+    }
+
+    /** 给已校验的非空目标列表均分样本，不让批量查询按目标数放大上限。 */
+    static int defaultSamples(int targets) {
+        return Math.min(TARGET_PREVIEWS, BATCH_PREVIEWS / targets);
+    }
+
+    /** 仅在本次查询内复用完全相同的非空机器清单，不假设相同类型必然对应同一批机器。 */
+    static void shareMachines(List<Map<String, Object>> results) {
+        Map<List<?>, Object> owners = new LinkedHashMap<>();
+        for (Map<String, Object> entry : results) {
+            if (!(entry.get("machines") instanceof List<?>machines) || machines.isEmpty()) continue;
+            Object previous = owners.putIfAbsent(machines, entry.get("target"));
+            if (previous == null) continue;
+            entry.remove("machines");
+            entry.put("machinesFrom", previous);
         }
     }
 
@@ -510,19 +536,20 @@ public final class ToolCatalog {
      * 因此两种调用的返回形状完全一致。
      * </p>
      *
-     * @param direction 查询方向。
-     * @param term      目标契约 id。
-     * @param type      锁定的配方类型。
-     * @param offset    配方偏移。
-     * @param limit     每页条数。
-     * @param groups    摘要类型上限。
-     * @param perGroup  每组预览条数。
+     * @param direction    查询方向。
+     * @param term         目标契约 id。
+     * @param type         锁定的配方类型。
+     * @param offset       配方偏移。
+     * @param limit        每页条数。
+     * @param groups       摘要类型上限。
+     * @param perGroup     每组预览条数。
+     * @param previewChars 默认比较的单目标样本字符额度。
      * @return 单个目标的结果或错误条目。
      */
     private static Map<String, Object> lookupOne(RecipeDirection direction, String term, String type, int offset,
-        int limit, int groups, int perGroup) {
+        int limit, int groups, int perGroup, int previewChars) {
         try {
-            return RecipeLookup.find(direction, term, type, offset, limit, groups, perGroup);
+            return RecipeLookup.find(direction, term, type, offset, limit, groups, perGroup, previewChars);
         } catch (ToolExecutionException expected) {
             return recipeError(term, expected.getCode(), expected.getMessage());
         } catch (RuntimeException failure) {

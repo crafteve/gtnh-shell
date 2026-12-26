@@ -31,9 +31,6 @@ final class GtRecipeView {
     /** 反射方法缓存。 */
     private static final Map<String, Method> METHODS = new HashMap<>();
 
-    /** GT 配方对象。 */
-    final Object recipe;
-
     /** 每 tick 消耗 EU。 */
     final int eu;
 
@@ -80,7 +77,6 @@ final class GtRecipeView {
     /**
      * 构造视图。
      *
-     * @param recipe             GT 配方对象。
      * @param eu                 每 tick EU。
      * @param ticks              持续 tick。
      * @param amp                电流安数。
@@ -92,10 +88,9 @@ final class GtRecipeView {
      * @param specialItem        特殊条件物品。
      * @param specialValue       特殊数值需求。
      */
-    private GtRecipeView(Object recipe, int eu, int ticks, int amp, String[] tips, ItemStack[] outputs,
-        FluidStack[] fluidOutputs, int[] outputChances, int[] fluidOutputChances, ItemStack specialItem,
-        int specialValue, boolean cleanroomEnabled, boolean lowGravityEnabled) {
-        this.recipe = recipe;
+    private GtRecipeView(int eu, int ticks, int amp, String[] tips, ItemStack[] outputs, FluidStack[] fluidOutputs,
+        int[] outputChances, int[] fluidOutputChances, ItemStack specialItem, int specialValue,
+        boolean cleanroomEnabled, boolean lowGravityEnabled) {
         this.eu = eu;
         this.ticks = ticks;
         this.amp = amp;
@@ -117,7 +112,7 @@ final class GtRecipeView {
      * @param index   配方下标。
      * @return 视图；不是 GT 配方时返回 null。
      */
-    static GtRecipeView of(IRecipeHandler handler, int index) {
+    static GtRecipeView of(IRecipeHandler handler, int index) throws ReflectiveOperationException {
         if (!(handler instanceof TemplateRecipeHandler template)) return null;
         List<?> cachedRecipes = template.arecipes;
         if (index < 0 || index >= cachedRecipes.size()) return null;
@@ -128,34 +123,29 @@ final class GtRecipeView {
             return null;
         }
         Object recipe = value(cached, "mRecipe");
-        if (recipe == null) return null;
-        try {
-            Object recipeMap = invoke(handler, "getRecipeMap");
-            int amp = recipeMap == null ? 0 : number(invoke(recipeMap, "getAmperage"));
-            Object tipsValue = invoke(recipe, "getNeiDesc");
-            String[] tips = tipsValue instanceof String[]array ? array : null;
-            // 超净间与低重力不写在 neiDesc 里，而是塞进 mSpecialItems 当特殊槽位，NEI 用文字渲染。
-            Object specialRaw = value(recipe, "mSpecialItems");
-            ItemStack specialItem = specialRaw instanceof ItemStack stack && stack.getItem() != null ? stack : null;
-            // mSpecialValue 是分段语义：负数表示特殊条件（超净间/低重力/装配线扫描），正数才是热量。
-            int specialValue = number(value(recipe, "mSpecialValue"));
-            return new GtRecipeView(
-                recipe,
-                number(value(recipe, "mEUt")),
-                number(value(recipe, "mDuration")),
-                amp,
-                tips,
-                (ItemStack[]) value(recipe, "mOutputs"),
-                (FluidStack[]) value(recipe, "mFluidOutputs"),
-                (int[]) value(recipe, "mOutputChances"),
-                (int[]) value(recipe, "mFluidOutputChances"),
-                specialItem,
-                specialValue,
-                proxyFlag("mEnableCleanroom"),
-                proxyFlag("mLowGravProcessing"));
-        } catch (ReflectiveOperationException | RuntimeException failure) {
-            return null;
-        }
+        if (recipe == null) throw new NoSuchFieldException("mRecipe");
+        Object recipeMap = invoke(handler, "getRecipeMap");
+        int amp = recipeMap == null ? 0 : number(invoke(recipeMap, "getAmperage"));
+        Object tipsValue = invoke(recipe, "getNeiDesc");
+        String[] tips = tipsValue instanceof String[]array ? array : null;
+        // 超净间与低重力不写在 neiDesc 里，而是塞进 mSpecialItems 当特殊槽位，NEI 用文字渲染。
+        Object specialRaw = value(recipe, "mSpecialItems");
+        ItemStack specialItem = specialRaw instanceof ItemStack stack && stack.getItem() != null ? stack : null;
+        // mSpecialValue 是分段语义：负数表示特殊条件（超净间/低重力/装配线扫描），正数才是热量。
+        int specialValue = number(value(recipe, "mSpecialValue"));
+        return new GtRecipeView(
+            number(value(recipe, "mEUt")),
+            number(value(recipe, "mDuration")),
+            amp,
+            tips,
+            (ItemStack[]) value(recipe, "mOutputs"),
+            (FluidStack[]) value(recipe, "mFluidOutputs"),
+            (int[]) value(recipe, "mOutputChances"),
+            (int[]) value(recipe, "mFluidOutputChances"),
+            specialItem,
+            specialValue,
+            (specialValue == -200 || specialValue == -300) && proxyFlag("mEnableCleanroom"),
+            specialValue == -100 && proxyFlag("mLowGravProcessing"));
     }
 
     /**
@@ -163,24 +153,19 @@ final class GtRecipeView {
      *
      * <p>
      * 这两个字段是实例字段、挂在 gregtech.GTMod.proxy 上，不是静态字段；
-     * 先取静态 proxy 再读实例字段，读不到按关闭处理。
+     * 先取静态 proxy 再读实例字段，读不到不能推断条件关闭。
      * </p>
      *
      * @param fieldName 字段名。
-     * @return 字段值；读不到返回 false。
+     * @return 字段值。
      */
-    private static boolean proxyFlag(String fieldName) {
-        try {
-            Class<?> gtMod = Class.forName("gregtech.GTMod", false, GtRecipeView.class.getClassLoader());
-            Object proxy = gtMod.getField("proxy")
-                .get(null);
-            if (proxy == null) return false;
-            Field field = proxy.getClass()
-                .getField(fieldName);
-            return field.getBoolean(proxy);
-        } catch (ReflectiveOperationException | RuntimeException failure) {
-            return false;
-        }
+    private static boolean proxyFlag(String fieldName) throws ReflectiveOperationException {
+        Class<?> gtMod = Class.forName("gregtech.GTMod", false, GtRecipeView.class.getClassLoader());
+        Object proxy = gtMod.getField("proxy")
+            .get(null);
+        Field field = proxy.getClass()
+            .getField(fieldName);
+        return field.getBoolean(proxy);
     }
 
     /**
@@ -188,16 +173,12 @@ final class GtRecipeView {
      *
      * @param target 目标对象。
      * @param name   字段名。
-     * @return 字段值；取不到返回 null。
+     * @return 字段值；允许配方本身的值为空。
      */
-    private static Object value(Object target, String name) {
-        if (target == null) return null;
-        try {
-            Field field = field(target.getClass(), name);
-            return field == null ? null : field.get(target);
-        } catch (IllegalAccessException | RuntimeException failure) {
-            return null;
-        }
+    private static Object value(Object target, String name) throws ReflectiveOperationException {
+        Field field = field(target.getClass(), name);
+        if (field == null) throw new NoSuchFieldException(name);
+        return field.get(target);
     }
 
     /**
