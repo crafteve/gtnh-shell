@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,24 @@ class RecipeLookupTest {
         Map<String, Object> group = new LinkedHashMap<>();
         RecipeLookup.addPreviews(group, List.of(recipe), 1, 500);
         assertEquals(Map.of("previews", List.of(recipe)), group);
+    }
+
+    @Test
+    void handlerFailureCannotBecomeAFreeRecipe() {
+        List<Map<String, Object>> inputs = new ArrayList<>(List.of(Map.of("n", 2)));
+        List<Map<String, Object>> outputs = new ArrayList<>(List.of(Map.of("n", 3)));
+        Map<String, Object> recipe = new LinkedHashMap<>();
+        recipe.put("in", inputs);
+        recipe.put("out", outputs);
+        RecipeCodec.discardPartial(recipe, inputs, "inputError", new IllegalStateException());
+        assertTrue(inputs.isEmpty());
+        assertEquals(List.of(Map.of("n", 3)), outputs);
+        RecipeCodec.discardPartial(recipe, outputs, "outputError", new IllegalArgumentException());
+        assertTrue(outputs.isEmpty());
+        assertEquals(true, recipe.get("incomplete"));
+        assertEquals("IllegalStateException", recipe.get("inputError"));
+        assertEquals("IllegalArgumentException", recipe.get("outputError"));
+        assertFalse(RecipeLookup.isGraphicSample(recipe));
     }
 
     @Test

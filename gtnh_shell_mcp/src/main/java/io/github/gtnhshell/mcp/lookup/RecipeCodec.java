@@ -54,12 +54,7 @@ final class RecipeCodec {
         try {
             appendSlots(handler.getIngredientStacks(index), inputs);
         } catch (RuntimeException failure) {
-            inputs.clear();
-            out.put("incomplete", true);
-            out.put(
-                "inputError",
-                failure.getClass()
-                    .getSimpleName());
+            discardPartial(out, inputs, "inputError", failure);
         }
         try {
             GtRecipeView gt = GtRecipeView.of(handler, index);
@@ -73,16 +68,22 @@ final class RecipeCodec {
                 appendSlots(handler.getOtherStacks(index), outputs);
             }
         } catch (ReflectiveOperationException | RuntimeException failure) {
-            outputs.clear();
-            out.put("incomplete", true);
-            out.put(
-                "outputError",
-                failure.getClass()
-                    .getSimpleName());
+            discardPartial(out, outputs, "outputError", failure);
         }
         out.put("in", inputs);
         out.put("out", outputs);
         return out;
+    }
+
+    /** 只丢弃读取失败一侧的残缺槽位，保留另一侧供定位，不允许按残缺数量比价。 */
+    static void discardPartial(Map<String, Object> recipe, List<Map<String, Object>> slots, String key,
+        Exception failure) {
+        slots.clear();
+        recipe.put("incomplete", true);
+        recipe.put(
+            key,
+            failure.getClass()
+                .getSimpleName());
     }
 
     /**

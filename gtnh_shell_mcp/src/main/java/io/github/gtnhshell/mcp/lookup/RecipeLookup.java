@@ -73,7 +73,7 @@ public final class RecipeLookup {
      * @param rawTarget     契约 id。
      * @param type          锁定的配方类型；为空表示粗查。
      * @param offset        摘要的类型起点或详情的配方起点。
-     * @param limit         摘要本页预览总额度或详情配方条数。
+     * @param limit         仅限制详情配方条数，摘要按每组预览条数展示。
      * @param limitGroups   粗查最多列出的类型数。
      * @param limitPerGroup 粗查每组预览条数。
      * @return 查询结果。
@@ -88,6 +88,17 @@ public final class RecipeLookup {
 
     /**
      * 工具批查时每个目标独立限制样本字符数，避免首个复杂目标耗尽整批预算。详情不受此限制。
+     *
+     * @param direction     查询方向。
+     * @param rawTarget     目标契约 id。
+     * @param type          锁定的配方类型；为空时返回摘要。
+     * @param offset        摘要按类型计数，详情按配方计数。
+     * @param limit         摘要本页预览总额度或详情配方条数。
+     * @param limitGroups   摘要每页最多返回的类型数。
+     * @param limitPerGroup 每个类型最多预览的配方数。
+     * @param previewChars  单目标预览数组的字符预算，不含目录。
+     * @return 当前目标的摘要或详情，不修改游戏状态。
+     * @throws ToolExecutionException 物品表未就绪或目标无法解析。
      */
     public static Map<String, Object> find(RecipeDirection direction, String rawTarget, String type, int offset,
         int limit, int limitGroups, int limitPerGroup, int previewChars) throws ToolExecutionException {

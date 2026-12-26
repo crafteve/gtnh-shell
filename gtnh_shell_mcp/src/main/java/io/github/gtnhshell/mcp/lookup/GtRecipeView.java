@@ -68,10 +68,10 @@ final class GtRecipeView {
      */
     final int specialValue;
 
-    /** 全局是否启用超净间（GTProxy.mEnableCleanroom），关闭时 GT 不显示超净间提示。 */
+    /** 本配方是否显示超净间提示；GT 的组合提示也只检查超净间开关。 */
     final boolean cleanroomEnabled;
 
-    /** 全局是否启用低重力（GTProxy.mLowGravProcessing）。 */
+    /** 仅用于单独的低重力提示，不代表其他配方的全局配置。 */
     final boolean lowGravityEnabled;
 
     /**
