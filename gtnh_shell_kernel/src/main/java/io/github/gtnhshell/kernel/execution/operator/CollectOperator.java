@@ -43,7 +43,7 @@ import io.github.gtnhshell.kernel.transfer.TargetPicker;
  * 不许按 id 聚合——同种物品可能同时躺在进料槽与产物槽里，聚合会把原料搬走。
  *
  * <p>
- * 失败即停，已经搬走的不回滚；取消回执给最后一次读到的现场，不额外读世界。
+ * 失败即停，已经搬走的不回滚；取消回执沿用上次机器读数，输入侧按取消时的现场读取。
  */
 public final class CollectOperator extends BaseOperator {
 
@@ -80,10 +80,10 @@ public final class CollectOperator extends BaseOperator {
     /** 账本。 */
     private CollectTally tally = new CollectTally(List.of());
 
-    /** 已执行的搬运步骤。 */
+    /** 只保留回执需要的前几笔，避免长工单持续占用内存。 */
     private final List<StepRow> steps = new ArrayList<>();
 
-    /** 已收笔数：每成功搬运一笔加一，只作统计，不参与任何判定。 */
+    /** 实际搬走的笔数，含部分成功的最后一笔，不受明细上限影响。 */
     private int rounds;
 
     /** 已累计的空闲 tick 数。 */
@@ -206,7 +206,7 @@ public final class CollectOperator extends BaseOperator {
      * 取消时的现场明细。
      *
      * <p>
-     * 用最后一次读到的现场，不额外读世界：取消是在收包路径上做的，这里不再增加主线程开销。
+     * 不刷新机器状态和电路；与其他终态一样，重新定位机器并读取输入侧快照。
      *
      * @return 明细 JSON；还没定位时为 null
      */
@@ -294,16 +294,18 @@ public final class CollectOperator extends BaseOperator {
             if (moved > 0L) {
                 rounds++;
                 tally.add(content, moved);
-                steps.add(
-                    new StepRow(
-                        fluid ? "fluid" : "item",
-                        fluid ? content.fluidId() : content.itemId(),
-                        fluid ? null : content.nbt(),
-                        target.id(),
-                        amount,
-                        moved,
-                        null,
-                        null));
+                if (steps.size() < limits.stepsLimit()) {
+                    steps.add(
+                        new StepRow(
+                            fluid ? "fluid" : "item",
+                            fluid ? content.fluidId() : content.itemId(),
+                            fluid ? null : content.nbt(),
+                            target.id(),
+                            amount,
+                            moved,
+                            null,
+                            null));
+                }
                 return result.ok() ? Outcome.CONTINUE : failWith(console, result.failureCode());
             }
             if (!result.ok() && !CollectReason.DEST_FULL.equals(result.failureCode())) {

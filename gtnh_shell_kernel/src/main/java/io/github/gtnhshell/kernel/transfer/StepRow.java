@@ -39,6 +39,11 @@ public record StepRow(String kind, String id, String nbt, String target, long re
      * @param stepsLimit 最多列几条
      */
     public static void appendTo(JsonObject root, List<StepRow> steps, int stepsLimit) {
+        appendTo(root, steps, stepsLimit, steps.size());
+    }
+
+    /** 值守只保存前几笔明细，总数必须取自完整账本。 */
+    static void appendTo(JsonObject root, List<StepRow> steps, int stepsLimit, int total) {
         int limit = Math.max(0, Math.min(stepsLimit, CleanLimits.MAX_STEPS_LIMIT));
         JsonArray array = new JsonArray();
         if (limit > 0) {
@@ -47,8 +52,8 @@ public record StepRow(String kind, String id, String nbt, String target, long re
             }
         }
         root.add("steps", array);
-        root.addProperty("stepsTotal", steps.size());
-        root.addProperty("stepsTruncated", limit > 0 && steps.size() > limit);
+        root.addProperty("stepsTotal", total);
+        root.addProperty("stepsTruncated", limit > 0 && total > limit);
     }
 
     /** 一条步骤：电路行给改前改后，物品/流体行给目标与数量。 */

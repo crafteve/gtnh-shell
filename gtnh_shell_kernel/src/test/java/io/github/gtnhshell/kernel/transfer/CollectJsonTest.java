@@ -73,7 +73,7 @@ class CollectJsonTest {
     @Test
     void doneCarriesStateReasonInputsAndScene() {
         JsonObject json = CollectJson
-            .done(scene(CollectReason.NO_INPUT, MACHINE, rows("item:a:0", 64), List.of(), 3, oneStep(), 20));
+            .done(scene(CollectReason.NO_INPUT, MACHINE, rows("item:a:0", 64), List.of(), 1, oneStep(), 20));
         assertEquals(
             "done",
             json.get("state")
@@ -83,7 +83,7 @@ class CollectJsonTest {
             json.get("reason")
                 .getAsString());
         assertEquals(
-            3,
+            1,
             json.get("rounds")
                 .getAsInt());
         assertEquals(
@@ -175,7 +175,7 @@ class CollectJsonTest {
     @Test
     void cancelledKeepsSceneButNoState() {
         JsonObject json = CollectJson
-            .cancelled(scene(CollectReason.CANCELLED, null, rows("item:a:0", 2), List.of(), 1, List.of(), 20));
+            .cancelled(scene(CollectReason.CANCELLED, null, rows("item:a:0", 2), List.of(), 1, oneStep(), 20));
         assertFalse(json.has("state"));
         assertEquals(
             CollectReason.CANCELLED,
@@ -225,6 +225,42 @@ class CollectJsonTest {
         assertFalse(
             json.get("stepsTruncated")
                 .getAsBoolean());
+    }
+
+    @Test
+    void boundedDetailsPreserveTotalsAcrossTerminalStates() {
+        for (int limit : List.of(0, 1, CleanLimits.MAX_STEPS_LIMIT)) {
+            List<StepRow> kept = new ArrayList<>();
+            for (int index = 0; index < limit; index++) {
+                kept.add(new StepRow("item", "item:a:" + index, null, "ae", 1L, 1L, null, null));
+            }
+            for (int total : List.of(limit, limit + 1, 100_000)) {
+                CollectJson.Scene scene = scene(CollectReason.ENDED, null, List.of(), List.of(), total, kept, limit);
+                for (JsonObject json : List
+                    .of(CollectJson.done(scene), CollectJson.failure(scene), CollectJson.cancelled(scene))) {
+                    assertEquals(
+                        total,
+                        json.get("rounds")
+                            .getAsInt());
+                    assertEquals(
+                        total,
+                        json.get("stepCount")
+                            .getAsInt());
+                    assertEquals(
+                        total,
+                        json.get("stepsTotal")
+                            .getAsInt());
+                    assertEquals(
+                        limit,
+                        json.getAsJsonArray("steps")
+                            .size());
+                    assertEquals(
+                        limit > 0 && total > limit,
+                        json.get("stepsTruncated")
+                            .getAsBoolean());
+                }
+            }
+        }
     }
 
     @Test

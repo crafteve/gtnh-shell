@@ -63,14 +63,11 @@ public final class CleanOperator extends BaseOperator {
     /** 请求参数。 */
     private final JsonObject args;
 
-    /** 是否已经做过预检。 */
+    /** 是否已经完成预检和一次性清电路。 */
     private boolean initialized;
 
     /** 是否已经清完。 */
     private boolean finished;
-
-    /** 虚拟电路板槽是否已经清空。 */
-    private boolean circuitCleared;
 
     /** 来源 id。 */
     private String fromId;
@@ -132,15 +129,13 @@ public final class CleanOperator extends BaseOperator {
             if (error != null) {
                 return failWith(error);
             }
-            initialized = true;
-        }
-        if (!circuitCleared) {
+            // 即使工作区已空也要清电路，后续轮转不能覆盖别的工单设置的新值。
             CircuitResult cleared = CircuitStep.run(console, fromId, 0);
             appendCircuit(cleared);
-            circuitCleared = true;
             if (!cleared.ok() && !"not_configurable".equals(cleared.failureCode())) {
                 return failWith(cleared.failureCode());
             }
+            initialized = true;
         }
         if (finished) {
             return done(payload());

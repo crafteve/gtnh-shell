@@ -57,7 +57,7 @@ public final class CollectJson {
      * @param inputs     输入侧快照
      * @param collected  已收清单
      * @param unexpected 名单外清单
-     * @param steps      已执行的搬运步骤
+     * @param steps      仅保留前几笔的搬运明细，实际笔数由 rounds 给出
      * @param stepsLimit 清单返回条数
      */
     public record Scene(String reason, String detail, Machine machine, int rounds, List<CollectTally.Row> inputs,
@@ -137,11 +137,8 @@ public final class CollectJson {
         addRows(root, "collected", scene.collected());
         addRows(root, "unexpected", scene.unexpected());
         addMachine(root, scene.machine(), true);
-        root.addProperty(
-            "stepCount",
-            scene.steps()
-                .size());
-        StepRow.appendTo(root, scene.steps(), scene.stepsLimit());
+        root.addProperty("stepCount", scene.rounds());
+        StepRow.appendTo(root, scene.steps(), scene.stepsLimit(), scene.rounds());
         return root;
     }
 
