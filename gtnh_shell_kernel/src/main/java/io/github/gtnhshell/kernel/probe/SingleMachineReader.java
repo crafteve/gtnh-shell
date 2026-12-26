@@ -19,6 +19,7 @@ import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.BlockInfo;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Config;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Energy;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.HatchCoverage;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.SlotGroup;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Slots;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.State;
@@ -81,7 +82,8 @@ public final class SingleMachineReader {
             config,
             state,
             List.of(),
-            null);
+            null,
+            HatchCoverage.NONE);
     }
 
     /**

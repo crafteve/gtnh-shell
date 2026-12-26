@@ -140,6 +140,12 @@ public final class KernelBridge {
         return send(OpCode.FIND_ITEMS, args);
     }
 
+    /** 兼容旧桥；未指定仓槽时同样只自动投未染色仓。新桥使用带颜色的重载。 */
+    public static String move(String console, String from, String to, String item, long count, String nbt,
+        String fromSlot, String toSlot, String fromHatch, String toHatch, int steps) {
+        return move(console, from, to, item, count, nbt, fromSlot, toSlot, fromHatch, toHatch, null, steps);
+    }
+
     /**
      * 搬东西：把一种物品或流体从来源搬到目标。
      *
@@ -153,11 +159,12 @@ public final class KernelBridge {
      * @param toSlot    目标槽位键（物品），可为 null
      * @param fromHatch 来源仓号（流体），可为 null
      * @param toHatch   目标仓号（流体），可为 null
+     * @param toColor   多方块目标颜色，省略时由服务端按仓槽选择规则处理
      * @param steps     清单返回条数
      * @return 结果 JSON
      */
     public static String move(String console, String from, String to, String item, long count, String nbt,
-        String fromSlot, String toSlot, String fromHatch, String toHatch, int steps) {
+        String fromSlot, String toSlot, String fromHatch, String toHatch, String toColor, int steps) {
         JsonObject args = new JsonObject();
         args.addProperty("console", console);
         args.addProperty("from", from);
@@ -178,6 +185,9 @@ public final class KernelBridge {
         }
         if (toHatch != null && !toHatch.isEmpty()) {
             args.addProperty("toHatch", toHatch);
+        }
+        if (toColor != null) {
+            args.addProperty("toColor", toColor);
         }
         args.addProperty("steps", steps);
         return send(OpCode.MOVE, args);

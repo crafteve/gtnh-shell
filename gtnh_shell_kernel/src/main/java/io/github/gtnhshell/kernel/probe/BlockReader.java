@@ -18,6 +18,8 @@ import io.github.gtnhshell.kernel.identity.IdentityReader;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.BlockInfo;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.HatchCoverage;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.HatchSharing;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.SlotGroup;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Slots;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Summary;
@@ -48,12 +50,32 @@ public final class BlockReader {
      * @return 快照
      */
     public static BlockSnapshot read(TileEntity tile, String id, String name, int dim, int x, int y, int z) {
+        return read(tile, id, name, dim, x, y, z, HatchSharing.NONE);
+    }
+
+    /**
+     * 读一个方块，并附带已核对的共用仓范围。
+     *
+     * @param tile    方块实体，可为 null
+     * @param id      绑定 id，按坐标探测时可为 null
+     * @param name    现算的显示名
+     * @param dim     维度 id
+     * @param x       方块坐标
+     * @param y       方块坐标
+     * @param z       方块坐标
+     * @param sharing 共用仓范围，可为 null
+     * @return 快照
+     */
+    public static BlockSnapshot read(TileEntity tile, String id, String name, int dim, int x, int y, int z,
+        HatchSharing sharing) {
+        HatchSharing scope = sharing == null ? HatchSharing.NONE : sharing;
         BlockIdentity identity = IdentityReader.of(tile);
-        Target target = new Target(id, name, identity.nameKey(), dim, x, y, z);
         BlockInfo block = new BlockInfo(identity.blockId(), identity.meta(), identity.teClass());
         IMetaTileEntity machine = machineOf(tile);
+        boolean machineTarget = machine instanceof MTEMultiBlockBase || machine instanceof MTEBasicMachine;
+        Target target = new Target(id, name, dim, x, y, z, machineTarget, identity);
         if (machine instanceof MTEMultiBlockBase) {
-            return MultiBlockReader.read(tile, target, block, identity, (MTEMultiBlockBase) machine);
+            return MultiBlockReader.read(tile, target, block, identity, (MTEMultiBlockBase) machine, scope);
         }
         if (machine instanceof MTEBasicMachine) {
             return SingleMachineReader.read(tile, target, block, identity, (MTEBasicMachine) machine);
@@ -105,7 +127,8 @@ public final class BlockReader {
             null,
             null,
             List.of(),
-            summarize(contents));
+            summarize(contents),
+            HatchCoverage.NONE);
     }
 
     /** 统计容器里的种类与总数。 */

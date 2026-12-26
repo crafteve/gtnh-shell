@@ -13,9 +13,9 @@ import java.util.Map;
  * 同一台机器升级后等级变了，名字跟着变；机器被拆走，名字自然从列表里消失。
  *
  * <p>
- * 编号规则：同名同等级的一个接一个编号，形如 基础卷板机-2-LV；没有等级的方块只给
- * 名字与编号，形如 箱子-1。编号保证同一次计算内唯一，是给人看的标签，不是寻址依据——
- * 寻址一律用绑定 id。
+ * 编号规则：同机型、同结构、同有效档位的一个接一个编号。单方块形如 卷板机-1-HV；多方块
+ * 加前缀形如 多方块-卷板机-1-EV；不供电的方块只给名字与编号，形如 箱子-1。编号保证同一次
+ * 计算内唯一，是给人看的标签，不是寻址依据——寻址一律用绑定 id。
  */
 public final class NameBuilder {
 
@@ -34,15 +34,15 @@ public final class NameBuilder {
         List<String> names = new ArrayList<>(identities.size());
         Map<String, Integer> counters = new HashMap<>();
         for (BlockIdentity identity : identities) {
-            String displayName = displayNameOf(identity);
+            String baseName = baseNameOf(identity);
             String tier = identity == null ? "none" : identity.tier();
-            int serial = counters.merge(displayName + "|" + tier, 1, Integer::sum);
-            names.add(compose(displayName, serial, tier));
+            int serial = counters.merge(baseName + "|" + tier, 1, Integer::sum);
+            names.add(compose(baseName, serial, tier));
         }
         return names;
     }
 
-    /** 拼一个名字：有等级时 名字-序号-等级，没有等级时 名字-序号。 */
+    /** 拼一个名字：有档位时 名字-序号-档位，没有档位时 名字-序号。 */
     private static String compose(String displayName, int serial, String tier) {
         if (tier == null || tier.isEmpty() || "none".equals(tier)) {
             return displayName + "-" + serial;
@@ -50,13 +50,18 @@ public final class NameBuilder {
         return displayName + "-" + serial + "-" + tier;
     }
 
-    /** 取基名，空则用占位。 */
-    private static String displayNameOf(BlockIdentity identity) {
-        if (identity == null || identity.displayName() == null
-            || identity.displayName()
-                .isEmpty()) {
+    /** 取基名：机型短名，多方块加前缀；空则回退显示名，再空用占位。 */
+    private static String baseNameOf(BlockIdentity identity) {
+        if (identity == null) {
             return UNKNOWN_BASE;
         }
-        return identity.displayName();
+        String base = identity.machineType();
+        if (base == null || base.isEmpty()) {
+            base = identity.displayName();
+        }
+        if (base == null || base.isEmpty()) {
+            base = UNKNOWN_BASE;
+        }
+        return identity.multiblock() ? "多方块-" + base : base;
     }
 }

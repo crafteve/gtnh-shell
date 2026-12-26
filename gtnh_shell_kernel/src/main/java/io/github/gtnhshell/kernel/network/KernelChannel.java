@@ -19,7 +19,7 @@ public final class KernelChannel {
     public static final String NAME = "gtnh_shell_kernel";
 
     /** 协议版本；包结构或消息类型变化时加一，两端不一致由收包方拒绝。 */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
 
     /** 请求包的判别号。 */
     public static final int ID_REQUEST = 0;

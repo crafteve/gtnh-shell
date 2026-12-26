@@ -16,9 +16,10 @@ import java.util.List;
  * @param willMove    这单实际搬多少
  * @param failureCode 失败码；成功时为 null
  * @param steps       清单
+ * @param hatchColors 颜色冲突时可选的仓与颜色；其它情况为空
  */
 public record MovePlan(String itemId, boolean fluid, long available, long capacity, long willMove, String failureCode,
-    List<Step> steps) {
+    List<Step> steps, List<HatchColor> hatchColors) {
 
     /**
      * 一步：从哪个位置取多少，放到哪个位置。
@@ -41,7 +42,7 @@ public record MovePlan(String itemId, boolean fluid, long available, long capaci
      * @return 计划
      */
     public static MovePlan ok(MoveRequest request, long available, long capacity, long willMove, List<Step> steps) {
-        return new MovePlan(request.itemId(), request.fluid(), available, capacity, willMove, null, steps);
+        return new MovePlan(request.itemId(), request.fluid(), available, capacity, willMove, null, steps, List.of());
     }
 
     /**
@@ -54,7 +55,30 @@ public record MovePlan(String itemId, boolean fluid, long available, long capaci
      * @return 计划
      */
     public static MovePlan fail(MoveRequest request, long available, long capacity, String failureCode) {
-        return new MovePlan(request.itemId(), request.fluid(), available, capacity, 0L, failureCode, List.of());
+        return fail(request, available, capacity, failureCode, List.of());
+    }
+
+    /**
+     * 造一张带颜色冲突候选的失败计划。
+     *
+     * @param request     请求
+     * @param available   可用量
+     * @param capacity    目标容量
+     * @param failureCode 失败码
+     * @param hatchColors 可选的仓与颜色
+     * @return 计划
+     */
+    public static MovePlan fail(MoveRequest request, long available, long capacity, String failureCode,
+        List<HatchColor> hatchColors) {
+        return new MovePlan(
+            request.itemId(),
+            request.fluid(),
+            available,
+            capacity,
+            0L,
+            failureCode,
+            List.of(),
+            hatchColors);
     }
 
     /**

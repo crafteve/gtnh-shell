@@ -1,5 +1,7 @@
 package io.github.gtnhshell.kernel.identity;
 
+import java.util.List;
+
 import net.minecraft.block.Block;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.tileentity.TileEntity;
@@ -9,6 +11,7 @@ import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
+import gregtech.api.recipe.RecipeMap;
 
 /**
  * 从方块实体读出身份。
@@ -21,7 +24,18 @@ import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 public final class IdentityReader {
 
     /** 方块已经不存在时的身份。 */
-    private static final BlockIdentity UNKNOWN = new BlockIdentity("", 0, "", "", "unknown", "none");
+    private static final BlockIdentity UNKNOWN = new BlockIdentity(
+        "",
+        0,
+        "",
+        "",
+        "unknown",
+        "none",
+        "unknown",
+        false,
+        null,
+        null,
+        List.of());
 
     private IdentityReader() {}
 
@@ -38,6 +52,7 @@ public final class IdentityReader {
         IMetaTileEntity machine = machineOf(tile);
         String nameKey = nameKeyOf(tile, machine);
         String displayName = displayNameOf(machine, nameKey);
+        Profile profile = profileOf(machine, displayName);
         return new BlockIdentity(
             blockIdOf(tile),
             tile.getBlockMetadata(),
@@ -45,7 +60,12 @@ public final class IdentityReader {
                 .getName(),
             nameKey,
             displayName,
-            tierOf(machine));
+            profile.tier(),
+            profile.machineType(),
+            profile.multiblock(),
+            profile.mode(),
+            profile.recipeMap(),
+            profile.energyHatchTiers());
     }
 
     /** 占位身份，调用方在方块缺失时用。 */
@@ -115,23 +135,85 @@ public final class IdentityReader {
         return block == null ? "" : block.getUnlocalizedName();
     }
 
-    /**
-     * 电压等级名。
-     *
-     * <p>
-     * 单方块取机器自身等级；多方块按能源仓累加，双仓升压会自然体现；其余方块没有等级。
-     */
-    private static String tierOf(IMetaTileEntity machine) {
+    /** 一台机器或方块从配方侧看到的身份信息。 */
+    private record Profile(String tier, String machineType, boolean multiblock, String mode, String recipeMap,
+        List<String> energyHatchTiers) {}
+
+    /** 按方块类型读配方表、模式与供电档位；不认识或不加工的方块回退显示名。 */
+    private static Profile profileOf(IMetaTileEntity machine, String displayName) {
         if (machine instanceof MTEBasicMachine) {
-            return Tiers.of(((MTEBasicMachine) machine).mTier);
+            return basicProfile((MTEBasicMachine) machine);
         }
         if (machine instanceof MTEMultiBlockBase) {
-            MTEMultiBlockBase multi = (MTEMultiBlockBase) machine;
-            if (multi.mEnergyHatches == null || multi.mEnergyHatches.isEmpty()) {
-                return "none";
-            }
-            return Tiers.of(multi.getInputVoltageTier());
+            return multiProfile((MTEMultiBlockBase) machine);
         }
-        return "none";
+        String fallback = displayName == null || displayName.isEmpty() ? MachineTypes.UNKNOWN : displayName;
+        return new Profile("none", fallback, false, null, null, List.of());
+    }
+
+    /** 单方块：配方表取它自己的当前表，电力机器用 mTier，蒸汽机没有 EU 档位。 */
+    private static Profile basicProfile(MTEBasicMachine machine) {
+        String recipeMap = recipeMapOf(machine);
+        String machineType = MachineTypes.of(recipeMap);
+        String tier;
+        if (machine.isSteampowered()) {
+            tier = "none";
+        } else if (machine.mTier < 0) {
+            tier = "unknown";
+        } else {
+            tier = Tiers.of(machine.mTier);
+        }
+        return new Profile(tier, machineType, false, null, recipeMap, List.of());
+    }
+
+    /** 多方块：配方表与模式现查，供电档位由只读口径复算。 */
+    private static Profile multiProfile(MTEMultiBlockBase machine) {
+        String recipeMap = recipeMapOf(machine);
+        String machineType = MachineTypes.of(recipeMap);
+        String mode = modeOf(machine);
+        String tier;
+        List<String> hatchTiers;
+        try {
+            MachinePower.Reading power = MachinePower.of(machine);
+            tier = power.tier();
+            hatchTiers = power.energyHatchTiers();
+        } catch (RuntimeException e) {
+            tier = MachinePower.UNKNOWN;
+            hatchTiers = List.of();
+        }
+        return new Profile(tier, machineType, true, mode, recipeMap, hatchTiers);
+    }
+
+    /** 当前模式号；只有支持切换或模式已经非零时才报，普通零模式给 null。 */
+    private static String modeOf(MTEMultiBlockBase machine) {
+        try {
+            int mode = machine.getMachineMode();
+            if (machine.supportsMachineModeSwitch() || mode != 0) {
+                return String.valueOf(mode);
+            }
+        } catch (RuntimeException ignored) {
+            // 读不到模式时保留 null，不影响其余身份字段。
+        }
+        return null;
+    }
+
+    /** 当前配方表的稳定 ID；读不到给 null。 */
+    private static String recipeMapOf(IMetaTileEntity machine) {
+        try {
+            RecipeMap<?> map;
+            if (machine instanceof MTEBasicMachine) {
+                map = ((MTEBasicMachine) machine).getRecipeMap();
+            } else if (machine instanceof MTEMultiBlockBase) {
+                map = ((MTEMultiBlockBase) machine).getRecipeMap();
+            } else {
+                return null;
+            }
+            if (map == null || map.unlocalizedName == null || map.unlocalizedName.isEmpty()) {
+                return null;
+            }
+            return map.unlocalizedName;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 }

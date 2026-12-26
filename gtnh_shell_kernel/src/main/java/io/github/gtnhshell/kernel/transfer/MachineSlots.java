@@ -22,6 +22,7 @@ import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
 import gregtech.common.tileentities.machines.MTEHatchInputBusME;
 import gregtech.common.tileentities.machines.MTEHatchInputME;
+import io.github.gtnhshell.kernel.identity.HatchColors;
 import io.github.gtnhshell.kernel.identity.HatchIds;
 import io.github.gtnhshell.kernel.probe.DrawerReader;
 import io.github.gtnhshell.kernel.probe.HatchOrder;
@@ -65,9 +66,10 @@ public final class MachineSlots {
      * @param uncleanable 是否属于会自动补充的仓
      * @param content     当前内容，空槽为 null
      * @param limit       单槽堆叠上限
+     * @param color       所属仓的规范颜色名；不是多方块仓时为 null
      */
-    public record ItemSlot(String key, boolean input, boolean output, boolean uncleanable, Content content,
-        int limit) {}
+    public record ItemSlot(String key, boolean input, boolean output, boolean uncleanable, Content content, int limit,
+        String color) {}
 
     /**
      * 一个流体位置。
@@ -77,8 +79,10 @@ public final class MachineSlots {
      * @param output      是否可当输出读
      * @param uncleanable 是否属于会自动补充的仓
      * @param contents    位置里的流体内容，空罐不出现
+     * @param color       所属仓的规范颜色名；不是多方块仓时为 null
      */
-    public record FluidSlot(String key, boolean input, boolean output, boolean uncleanable, List<Content> contents) {}
+    public record FluidSlot(String key, boolean input, boolean output, boolean uncleanable, List<Content> contents,
+        String color) {}
 
     /**
      * 摊平一个多方块的全部仓。
@@ -191,7 +195,8 @@ public final class MachineSlots {
                         true,
                         false,
                         DrawerReader.truth(counts, slot, contentOf(inventory, slot)),
-                        limitOf(inventory)));
+                        limitOf(inventory),
+                        null));
             }
         }
         return slots;
@@ -231,12 +236,13 @@ public final class MachineSlots {
                         ref.inputHatch(),
                         ref.outputHatch(),
                         ref.uncleanable(),
-                        tankContents(ref.hatch())));
+                        tankContents(ref.hatch()),
+                        colorOf(ref)));
             }
             return slots;
         }
         if (tile instanceof net.minecraftforge.fluids.IFluidHandler) {
-            slots.add(new FluidSlot("fluid", true, true, false, tankContents(tile)));
+            slots.add(new FluidSlot("fluid", true, true, false, tankContents(tile), null));
         }
         return slots;
     }
@@ -303,7 +309,8 @@ public final class MachineSlots {
                     output,
                     ref != null && ref.uncleanable(),
                     contentOf(inventory, index),
-                    limitOf(inventory)));
+                    limitOf(inventory),
+                    colorOf(ref)));
         }
     }
 
@@ -320,7 +327,8 @@ public final class MachineSlots {
                     ref.outputBus(),
                     ref.uncleanable(),
                     contentOf(inventory, index),
-                    limitOf(inventory)));
+                    limitOf(inventory),
+                    colorOf(ref)));
         }
     }
 
@@ -395,6 +403,14 @@ public final class MachineSlots {
             return HatchIds.of(tileEntity.xCoord, tileEntity.yCoord, tileEntity.zCoord);
         }
         return "unknown";
+    }
+
+    /** 仓的规范颜色名；单方块与普通容器不参与染色投料。 */
+    private static String colorOf(HatchRef ref) {
+        if (ref == null || ref.hatch() == null) {
+            return null;
+        }
+        return HatchColors.name(HatchColors.read(ref.hatch()));
     }
 
     /**

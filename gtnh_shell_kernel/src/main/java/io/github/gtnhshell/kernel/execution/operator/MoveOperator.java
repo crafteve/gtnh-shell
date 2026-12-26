@@ -1,9 +1,13 @@
 package io.github.gtnhshell.kernel.execution.operator;
 
+import java.util.List;
+
 import com.google.gson.JsonObject;
 
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
 import io.github.gtnhshell.kernel.console.TileConsole;
+import io.github.gtnhshell.kernel.identity.HatchColors;
+import io.github.gtnhshell.kernel.transfer.HatchColor;
 import io.github.gtnhshell.kernel.transfer.MoveJson;
 import io.github.gtnhshell.kernel.transfer.MoveRequest;
 import io.github.gtnhshell.kernel.transfer.MoveStep;
@@ -70,6 +74,11 @@ public final class MoveOperator extends BaseOperator {
         if (!fluid && !itemId.startsWith("item:")) {
             return fail("bad_item", count, 0L, 0L);
         }
+        ColorArg colorArg = readColor(args);
+        if (!colorArg.valid()) {
+            return fail("bad_argument", count, 0L, 0L);
+        }
+        String toColor = colorArg.value();
         if (fromId.equals(toId)) {
             String fromSlot = values.stringOrNull("fromSlot");
             String toSlot = values.stringOrNull("toSlot");
@@ -113,10 +122,18 @@ public final class MoveOperator extends BaseOperator {
             fromKey,
             toKey,
             stepsLimit(values),
-            maxStack);
+            maxStack,
+            toColor);
         MoveStepResult step = MoveStep.run(console, request);
         if (!step.ok()) {
-            return fail(step.failureCode(), count, step.available(), step.capacity(), step.moved(), step.sourceLeft());
+            return fail(
+                step.failureCode(),
+                count,
+                step.available(),
+                step.capacity(),
+                step.moved(),
+                step.sourceLeft(),
+                step.hatchColors());
         }
         payload = MoveJson
             .success(
@@ -136,8 +153,14 @@ public final class MoveOperator extends BaseOperator {
 
     /** 记一个失败结果，带上已搬运量。 */
     private Outcome fail(String code, long requested, long available, long capacity, long moved, long sourceLeft) {
+        return fail(code, requested, available, capacity, moved, sourceLeft, List.of());
+    }
+
+    /** 记一个失败结果，带上颜色冲突的可选仓与颜色。 */
+    private Outcome fail(String code, long requested, long available, long capacity, long moved, long sourceLeft,
+        List<HatchColor> hatchColors) {
         failureCode = code;
-        payload = MoveJson.failure(code, requested, available, capacity, moved, sourceLeft)
+        payload = MoveJson.failure(code, requested, available, capacity, moved, sourceLeft, hatchColors)
             .toString();
         return Outcome.FAILED;
     }
@@ -150,4 +173,36 @@ public final class MoveOperator extends BaseOperator {
         }
         return (int) Math.max(0L, Math.min(MAX_STEPS, value));
     }
+
+    /**
+     * 读目标颜色参数：缺失或 JSON null 表示未传；显式空串与非法名称都不合法。
+     *
+     * @param args 请求参数
+     * @return 解析结果
+     */
+    static ColorArg readColor(JsonObject args) {
+        if (!args.has("toColor") || args.get("toColor")
+            .isJsonNull()) {
+            return new ColorArg(null, true);
+        }
+        String parsed;
+        try {
+            parsed = args.get("toColor")
+                .getAsString();
+        } catch (RuntimeException e) {
+            return new ColorArg(null, false);
+        }
+        if (!HatchColors.valid(parsed)) {
+            return new ColorArg(null, false);
+        }
+        return new ColorArg(parsed, true);
+    }
+
+    /**
+     * 目标颜色参数的解析结果。
+     *
+     * @param value 规范颜色名；未传时为 null
+     * @param valid 是否合法；未传也是合法
+     */
+    record ColorArg(String value, boolean valid) {}
 }

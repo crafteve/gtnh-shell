@@ -2,7 +2,11 @@ package io.github.gtnhshell.kernel.transfer;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+
+import io.github.gtnhshell.kernel.identity.HatchColors;
 
 /**
  * 搬运的算法本体：从两端的纯数据视图算出能搬多少、每一份怎么配。
@@ -37,20 +41,38 @@ public final class MovePlanner {
         if (!to.loaded()) {
             return MovePlan.fail(request, 0L, 0L, to.failureCode());
         }
+        if (request.toColor() != null && !HatchColors.valid(request.toColor())) {
+            return MovePlan.fail(request, 0L, 0L, "bad_argument");
+        }
+        if (request.toColor() != null && !to.multiblock()) {
+            return MovePlan.fail(request, 0L, 0L, "bad_argument");
+        }
         long available = sum(from.positions(), request.fluid(), true);
-        long capacity = sum(to.positions(), request.fluid(), false);
+        List<EndpointView.Position> allowedPositions = new ArrayList<>();
+        List<EndpointView.Position> rejectedPositions = new ArrayList<>();
+        for (EndpointView.Position position : channelPositions(to.positions(), request.fluid())) {
+            if (accepts(to, position, request)) {
+                allowedPositions.add(position);
+            } else {
+                rejectedPositions.add(position);
+            }
+        }
+        if (!rejectedPositions.isEmpty() && allowedPositions.isEmpty()) {
+            return MovePlan.fail(request, available, 0L, "color_conflict", colorOptions(rejectedPositions));
+        }
+        long capacity = sum(allowedPositions, request.fluid(), false);
         if (available <= 0L) {
             return MovePlan.fail(request, available, capacity, "source_short");
         }
         if (capacity <= 0L) {
-            return MovePlan.fail(request, available, capacity, emptyTargetCode(to, request));
+            return MovePlan.fail(request, available, capacity, emptyTargetCode(allowedPositions, request));
         }
         long willMove = Math.min(request.count(), Math.min(available, capacity));
         if (willMove < request.count()) {
             String code = available < request.count() ? "source_short" : "dest_full";
             return MovePlan.fail(request, available, capacity, code);
         }
-        List<MovePlan.Step> steps = pair(from, to, request, willMove);
+        List<MovePlan.Step> steps = pair(from.positions(), allowedPositions, request, willMove);
         return MovePlan.ok(request, available, capacity, willMove, steps);
     }
 
@@ -76,7 +98,7 @@ public final class MovePlanner {
                 kept.add(position);
             }
         }
-        return new EndpointView(view.id(), view.name(), view.loaded(), view.failureCode(), kept);
+        return new EndpointView(view.id(), view.name(), view.loaded(), view.failureCode(), view.multiblock(), kept);
     }
 
     /** 求和：物品看现存量，目标看容量。 */
@@ -91,11 +113,89 @@ public final class MovePlanner {
         return total;
     }
 
+    /** 指定通道的全部位置。 */
+    private static List<EndpointView.Position> channelPositions(List<EndpointView.Position> positions, boolean fluid) {
+        List<EndpointView.Position> selected = new ArrayList<>();
+        for (EndpointView.Position position : positions) {
+            if (position.fluid() == fluid) {
+                selected.add(position);
+            }
+        }
+        return selected;
+    }
+
+    /**
+     * 一个目标位置是否符合本次染色条件。
+     *
+     * <p>
+     * 只有多方块仓参与匹配；显式仓槽指请求的 {@code toKey} 正好钉在该位置上。
+     *
+     * @param to       目标视图
+     * @param position 目标位置
+     * @param request  请求
+     * @return 可以投放时为 true
+     */
+    static boolean accepts(EndpointView to, EndpointView.Position position, MoveRequest request) {
+        if (!to.multiblock()) {
+            return true;
+        }
+        String key = request.toKey();
+        boolean explicit = key != null && !key.isEmpty() && key.equals(position.key());
+        return HatchColors.matches(position.color(), explicit, request.toColor());
+    }
+
+    /**
+     * 把被颜色挡下的位置按仓去重，保留首次出现的顺序。
+     *
+     * @param rejected 被挡下的位置
+     * @return 可选的仓与颜色
+     */
+    static List<HatchColor> colorOptions(List<EndpointView.Position> rejected) {
+        Map<String, String> byHatch = new LinkedHashMap<>();
+        for (EndpointView.Position position : rejected) {
+            String hatch = hatchOf(position.key());
+            if (!byHatch.containsKey(hatch)) {
+                byHatch.put(hatch, position.color());
+            }
+        }
+        List<HatchColor> options = new ArrayList<>();
+        for (Map.Entry<String, String> entry : byHatch.entrySet()) {
+            options.add(new HatchColor(entry.getKey(), entry.getValue()));
+        }
+        return options;
+    }
+
+    /**
+     * 指定通道里所有不满足染色条件的位置，按仓去重成候选。
+     *
+     * @param to      目标视图
+     * @param request 请求
+     * @return 候选；没有冲突时为空
+     */
+    static List<HatchColor> rejectedColors(EndpointView to, MoveRequest request) {
+        if (!to.multiblock()) {
+            return List.of();
+        }
+        List<EndpointView.Position> rejected = new ArrayList<>();
+        for (EndpointView.Position position : channelPositions(to.positions(), request.fluid())) {
+            if (!accepts(to, position, request)) {
+                rejected.add(position);
+            }
+        }
+        return colorOptions(rejected);
+    }
+
+    /** 从位置键取所属仓 id；物品位置带槽号后缀。 */
+    private static String hatchOf(String key) {
+        int colon = key.indexOf(':');
+        return colon > 0 ? key.substring(0, colon) : key;
+    }
+
     /** 目标一个位置都放不下时，区分「没位置可放」与「装满了 / 装了别的液体」。 */
-    private static String emptyTargetCode(EndpointView to, MoveRequest request) {
+    private static String emptyTargetCode(List<EndpointView.Position> positions, MoveRequest request) {
         boolean anyPosition = false;
         boolean anyForeign = false;
-        for (EndpointView.Position position : to.positions()) {
+        for (EndpointView.Position position : positions) {
             if (position.fluid() != request.fluid()) {
                 continue;
             }
@@ -111,9 +211,10 @@ public final class MovePlanner {
     }
 
     /** 排清单。 */
-    private static List<MovePlan.Step> pair(EndpointView from, EndpointView to, MoveRequest request, long willMove) {
+    private static List<MovePlan.Step> pair(List<EndpointView.Position> fromPositions,
+        List<EndpointView.Position> toPositions, MoveRequest request, long willMove) {
         List<EndpointView.Position> sources = new ArrayList<>();
-        for (EndpointView.Position position : from.positions()) {
+        for (EndpointView.Position position : fromPositions) {
             if (position.fluid() == request.fluid() && position.existing() > 0L) {
                 sources.add(position);
             }
@@ -121,7 +222,7 @@ public final class MovePlanner {
         sources.sort(Comparator.comparing(EndpointView.Position::key));
 
         List<EndpointView.Position> targets = new ArrayList<>();
-        for (EndpointView.Position position : to.positions()) {
+        for (EndpointView.Position position : toPositions) {
             if (position.fluid() == request.fluid() && position.capacity() > 0L) {
                 targets.add(position);
             }

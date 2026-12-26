@@ -68,12 +68,39 @@ public final class MoveJson {
      */
     public static JsonObject failure(String code, long requested, long available, long capacity, long moved,
         long sourceLeft) {
+        return failure(code, requested, available, capacity, moved, sourceLeft, List.of());
+    }
+
+    /**
+     * 带颜色冲突候选的失败结果。
+     *
+     * @param code        错误码
+     * @param requested   请求数量
+     * @param available   来源可用量
+     * @param capacity    目标容量
+     * @param moved       已搬运量
+     * @param sourceLeft  来源剩余量
+     * @param hatchColors 可选的仓与颜色
+     * @return JSON
+     */
+    public static JsonObject failure(String code, long requested, long available, long capacity, long moved,
+        long sourceLeft, List<HatchColor> hatchColors) {
         JsonObject root = new JsonObject();
         root.add("requested", Quantity.json(requested));
         root.add("available", Quantity.json(available));
         root.add("capacity", Quantity.json(capacity));
         root.add("moved", Quantity.json(moved));
         root.add("sourceLeft", Quantity.json(sourceLeft));
+        if (hatchColors != null && !hatchColors.isEmpty()) {
+            JsonArray options = new JsonArray();
+            for (HatchColor hatchColor : hatchColors) {
+                JsonObject option = new JsonObject();
+                option.addProperty("hatch", hatchColor.hatch());
+                option.addProperty("color", hatchColor.color());
+                options.add(option);
+            }
+            root.add("hatchColors", options);
+        }
         return root;
     }
 

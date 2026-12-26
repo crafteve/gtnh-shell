@@ -132,6 +132,7 @@ public class TileConsole extends TileEntity implements IGridProxyable {
      * <p>
      * 名字是现算的：逐个世界坐标取当前方块的身份，再统一编号。方块已经不在的条目照样
      * 出现，名字里的基名是 unknown——让调用方看得见「这里曾经绑过、现在没了」，而不是无声消失。
+     * 名字按当前配方表与有效供电档位生成，完整身份随条目一起交给输出层。
      *
      * @return 带名字的绑定列表；目标世界或区块未加载时名字为 unknown
      */
@@ -149,8 +150,7 @@ public class TileConsole extends TileEntity implements IGridProxyable {
                 new NamedBinding(
                     binding.id(),
                     names.get(index),
-                    identities.get(index)
-                        .nameKey(),
+                    identities.get(index),
                     binding.dim(),
                     binding.x(),
                     binding.y(),

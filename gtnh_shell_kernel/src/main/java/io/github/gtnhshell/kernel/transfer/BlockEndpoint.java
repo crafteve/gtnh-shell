@@ -268,6 +268,7 @@ public final class BlockEndpoint implements IEndpoint {
         if (machine instanceof MTEMultiBlockBase multi && !Boolean.TRUE.equals(Reflect.boolField(multi, "mMachine"))) {
             return EndpointView.missing(binding.id(), binding.name(), "not_formed");
         }
+        boolean multiblock = machine instanceof MTEMultiBlockBase;
         for (MachineSlots.ItemSlot slot : MachineSlots.items(tile)) {
             if (asTarget && !slot.input()) {
                 continue;
@@ -277,7 +278,7 @@ public final class BlockEndpoint implements IEndpoint {
             }
             positions.add(itemPosition(slot, request));
         }
-        return new EndpointView(binding.id(), binding.name(), true, null, positions);
+        return new EndpointView(binding.id(), binding.name(), true, null, multiblock, positions);
     }
 
     /** 一个槽位置按请求换算成可见量与容量。 */
@@ -293,7 +294,7 @@ public final class BlockEndpoint implements IEndpoint {
         } else {
             capacity = 0L;
         }
-        return EndpointView.item(slot.key(), existing, capacity, slot.limit(), content);
+        return EndpointView.item(slot.key(), existing, capacity, slot.limit(), content, slot.color());
     }
 
     /** 流体视图：按仓给位置，单方块整端一个位置。 */
@@ -303,6 +304,7 @@ public final class BlockEndpoint implements IEndpoint {
         if (machine instanceof MTEMultiBlockBase multi && !Boolean.TRUE.equals(Reflect.boolField(multi, "mMachine"))) {
             return EndpointView.missing(binding.id(), binding.name(), "not_formed");
         }
+        boolean multiblock = machine instanceof MTEMultiBlockBase;
         for (MachineSlots.FluidSlot slot : MachineSlots.fluids(tile)) {
             if (asTarget && !slot.input()) {
                 continue;
@@ -314,14 +316,14 @@ public final class BlockEndpoint implements IEndpoint {
             if (handler == null) {
                 continue;
             }
-            addFluidPosition(positions, slot.key(), handler, request, asTarget);
+            addFluidPosition(positions, slot.key(), handler, request, asTarget, slot.color());
         }
-        return new EndpointView(binding.id(), binding.name(), true, null, positions);
+        return new EndpointView(binding.id(), binding.name(), true, null, multiblock, positions);
     }
 
     /** 一个流体容器摊成一个位置。 */
     private void addFluidPosition(List<EndpointView.Position> positions, String key, IFluidHandler handler,
-        MoveRequest request, boolean asTarget) {
+        MoveRequest request, boolean asTarget, String color) {
         long existing = 0L;
         long capacity = 0L;
         Content sample = null;
@@ -353,7 +355,7 @@ public final class BlockEndpoint implements IEndpoint {
         // 一个匹配的都没有、罐里却装着别的液体：把那个内容带上，规划层据此报 fluid_mismatch，
         // 而不是含糊地报「装满了」。
         Content hint = sample != null ? sample : foreign;
-        positions.add(EndpointView.fluid(key, existing, asTarget ? capacity : 0L, hint));
+        positions.add(EndpointView.fluid(key, existing, asTarget ? capacity : 0L, hint, color));
     }
 
     /** 内容与请求是否同一种东西。 */

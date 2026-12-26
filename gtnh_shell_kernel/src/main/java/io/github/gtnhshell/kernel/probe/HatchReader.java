@@ -11,6 +11,7 @@ import net.minecraftforge.fluids.FluidTankInfo;
 
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchDynamo;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
@@ -21,10 +22,14 @@ import gregtech.api.metatileentity.implementations.MTEHatchOutput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.metatileentity.implementations.MTETieredMachineBlock;
 import gregtech.common.tileentities.machines.MTEHatchInputBusME;
+import io.github.gtnhshell.kernel.identity.HatchColors;
+import io.github.gtnhshell.kernel.identity.HatchIds;
 import io.github.gtnhshell.kernel.identity.IdentityReader;
 import io.github.gtnhshell.kernel.identity.Tiers;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Hatch;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.HatchSharing;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.SharedMachine;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.SlotGroup;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Slots;
 
@@ -40,10 +45,29 @@ public final class HatchReader {
      * @return 仓快照
      */
     public static Hatch read(IMetaTileEntity hatch) {
+        return read(hatch, HatchSharing.NONE);
+    }
+
+    /**
+     * 读一个仓，并附带其他机器共用该仓的名单。
+     *
+     * @param hatch   仓的元实体
+     * @param sharing 已核对的共用仓范围，可为 null
+     * @return 仓快照
+     */
+    public static Hatch read(IMetaTileEntity hatch, HatchSharing sharing) {
         TileEntity tile = tileOf(hatch);
+        boolean readableTile = tile != null && !tile.isInvalid() && tile.getWorldObj() != null;
         String kind = kindOf(hatch);
         String name = IdentityReader.of(tile)
             .displayName();
+        int x = tile == null ? 0 : tile.xCoord;
+        int y = tile == null ? 0 : tile.yCoord;
+        int z = tile == null ? 0 : tile.zCoord;
+        String id = HatchIds.of(x, y, z);
+        Integer colorId = hatch instanceof MetaTileEntity meta ? HatchColors.read(meta) : null;
+        String color = HatchColors.name(colorId);
+        List<SharedMachine> sharedWith = !readableTile || sharing == null ? List.of() : sharing.sharedAt(x, y, z);
         Map<String, Content> contents = new LinkedHashMap<>();
         List<SlotGroup> groups = new ArrayList<>();
 
@@ -72,16 +96,16 @@ public final class HatchReader {
         String voltage = hatch instanceof MTETieredMachineBlock ? Tiers.of(((MTETieredMachineBlock) hatch).mTier)
             : null;
         Boolean autoPull = hatch instanceof MTEHatchInputBusME ? Reflect.boolField(hatch, "autoPullItemList") : null;
-        int x = tile == null ? 0 : tile.xCoord;
-        int y = tile == null ? 0 : tile.yCoord;
-        int z = tile == null ? 0 : tile.zCoord;
         return new Hatch(
-            io.github.gtnhshell.kernel.identity.HatchIds.of(x, y, z),
+            id,
             x,
             y,
             z,
             kind,
             name,
+            color,
+            colorId,
+            sharedWith,
             new Slots(groups, null, null),
             contents,
             voltage,

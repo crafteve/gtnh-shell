@@ -1,5 +1,7 @@
 package io.github.gtnhshell.kernel.transfer;
 
+import java.util.List;
+
 /**
  * 一次搬运步骤的结果：计划、执行、视图与失败码。
  *
@@ -91,6 +93,18 @@ public record MoveStepResult(MoveRequest request, MovePlan plan, MoveResult exec
      */
     public long sourceLeft() {
         return executed == null ? 0L : executed.sourceLeft();
+    }
+
+    /**
+     * 颜色冲突时的可选仓与颜色。
+     *
+     * @return 候选；不是颜色冲突时为空
+     */
+    public List<HatchColor> hatchColors() {
+        if (executed != null) {
+            return executed.hatchColors();
+        }
+        return plan == null ? List.of() : plan.hatchColors();
     }
 
     /**

@@ -18,6 +18,8 @@ import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.BlockInfo;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Config;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Hatch;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.HatchCoverage;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.HatchSharing;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Slots;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.State;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Target;
@@ -44,13 +46,15 @@ public final class MultiBlockReader {
      * @param block    方块信息
      * @param identity 身份
      * @param machine  GT 元实体
+     * @param sharing  已核对的共用仓范围
      * @return 快照
      */
     public static BlockSnapshot read(TileEntity tile, Target target, BlockInfo block, BlockIdentity identity,
-        MTEMultiBlockBase machine) {
+        MTEMultiBlockBase machine, HatchSharing sharing) {
+        HatchSharing scope = sharing == null ? HatchSharing.NONE : sharing;
         List<Hatch> hatches = new ArrayList<>();
         for (HatchOrder.Group group : HatchOrder.groups(machine)) {
-            addAll(hatches, group.hatches());
+            addAll(hatches, group.hatches(), scope);
         }
 
         Boolean formed = Reflect.boolField(machine, "mMachine");
@@ -72,17 +76,18 @@ public final class MultiBlockReader {
             config,
             state,
             hatches,
-            null);
+            null,
+            HatchCoverage.of(hatches, scope.checkedBindings(), scope.incompleteIds()));
     }
 
     /** 批量读仓。 */
-    private static void addAll(List<Hatch> hatches, List<? extends IMetaTileEntity> list) {
+    private static void addAll(List<Hatch> hatches, List<? extends IMetaTileEntity> list, HatchSharing sharing) {
         if (list == null) {
             return;
         }
         for (IMetaTileEntity hatch : list) {
             if (hatch != null) {
-                hatches.add(HatchReader.read(hatch));
+                hatches.add(HatchReader.read(hatch, sharing));
             }
         }
     }

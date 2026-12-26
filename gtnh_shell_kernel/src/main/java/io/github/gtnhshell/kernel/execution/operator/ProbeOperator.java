@@ -1,17 +1,34 @@
 package io.github.gtnhshell.kernel.execution.operator;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 
 import com.google.gson.JsonObject;
 
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import io.github.gtnhshell.kernel.console.Binding;
 import io.github.gtnhshell.kernel.console.ConsoleRegistry;
+import io.github.gtnhshell.kernel.console.NamedBinding;
 import io.github.gtnhshell.kernel.console.TileConsole;
+import io.github.gtnhshell.kernel.identity.HatchIds;
 import io.github.gtnhshell.kernel.identity.IdentityReader;
+import io.github.gtnhshell.kernel.identity.NameBuilder;
+import io.github.gtnhshell.kernel.probe.BlockFacts;
 import io.github.gtnhshell.kernel.probe.BlockReader;
+import io.github.gtnhshell.kernel.probe.HatchOrder;
+import io.github.gtnhshell.kernel.probe.MachineEnvironmentReader;
+import io.github.gtnhshell.kernel.probe.Reflect;
 import io.github.gtnhshell.kernel.probe.json.SnapshotJson;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.HatchPos;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.HatchSharing;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.SharedMachine;
 import io.github.gtnhshell.kernel.probe.snapshot.ProbeDepth;
 import io.github.gtnhshell.kernel.world.WorldFinder;
 
@@ -117,11 +134,132 @@ public final class ProbeOperator extends BaseOperator {
             failureCode = "no_block";
             return Outcome.FAILED;
         }
-        String name = binding == null ? IdentityReader.of(tile)
-            .displayName() : console.nameOf(binding);
-        BlockSnapshot snapshot = BlockReader.read(tile, targetId, name, targetDim, targetX, targetY, targetZ);
-        payload = SnapshotJson.of(snapshot, depth);
+        if (binding == null) {
+            binding = console.bindings()
+                .at(targetDim, targetX, targetY, targetZ);
+        }
+        String name = binding == null ? standaloneName(tile) : console.nameOf(binding);
+        HatchSharing sharing = HatchSharing.NONE;
+        if (BlockFacts.metaOf(tile) instanceof MTEMultiBlockBase) {
+            sharing = sharingFor(console, targetId, targetDim, targetX, targetY, targetZ);
+        }
+        BlockSnapshot snapshot = BlockReader.read(tile, targetId, name, targetDim, targetX, targetY, targetZ, sharing);
+        JsonObject json = SnapshotJson.objectOf(snapshot, depth);
+        if (depth != ProbeDepth.SUMMARY) {
+            MachineEnvironmentReader.append(json, tile);
+        }
+        payload = json.toString();
         return Outcome.DONE;
+    }
+
+    /** 未绑定机器没有同组序号，按一台机器编名，普通容器仍沿用原显示名。 */
+    private static String standaloneName(TileEntity tile) {
+        var identity = IdentityReader.of(tile);
+        IMetaTileEntity machine = BlockFacts.metaOf(tile);
+        if (machine instanceof MTEMultiBlockBase
+            || machine instanceof gregtech.api.metatileentity.implementations.MTEBasicMachine) {
+            return NameBuilder.assign(List.of(identity))
+                .get(0);
+        }
+        return identity.displayName();
+    }
+
+    /**
+     * 核对本控制台绑定表里同维度的其他机器是否与目标共用仓。
+     *
+     * <p>
+     * 只读已经加载的世界与区块，不加载区块或维度，也不按权限过滤。未加载、方块缺失与未成形控制器无法
+     * 确认是否共用仓，记入覆盖缺口；正常非多方块机器核对后不算缺口。
+     */
+    private static HatchSharing sharingFor(TileConsole console, String targetId, int targetDim, int targetX,
+        int targetY, int targetZ) {
+        Map<String, String> names = new HashMap<>();
+        for (NamedBinding named : console.namedBindings()) {
+            names.put(named.id(), named.name());
+        }
+        Map<HatchPos, List<SharedMachine>> sharedByHatch = new HashMap<>();
+        List<String> incompleteIds = new ArrayList<>();
+        int checkedBindings = 0;
+        for (Binding binding : console.bindings()
+            .all()) {
+            if (binding.dim() != targetDim || isTarget(binding, targetId, targetX, targetY, targetZ)) {
+                continue;
+            }
+            World world = WorldFinder.find(binding.dim());
+            if (world == null || !world.blockExists(binding.x(), binding.y(), binding.z())) {
+                incompleteIds.add(binding.id());
+                continue;
+            }
+            TileEntity tile = world.getTileEntity(binding.x(), binding.y(), binding.z());
+            if (tile == null) {
+                incompleteIds.add(binding.id());
+                continue;
+            }
+            IMetaTileEntity machine = BlockFacts.metaOf(tile);
+            if (!(machine instanceof MTEMultiBlockBase)) {
+                checkedBindings++;
+                continue;
+            }
+            MTEMultiBlockBase other = (MTEMultiBlockBase) machine;
+            if (!Boolean.TRUE.equals(Reflect.boolField(other, "mMachine"))) {
+                incompleteIds.add(binding.id());
+                continue;
+            }
+            try {
+                String name = names.getOrDefault(binding.id(), binding.id());
+                Map<HatchPos, List<SharedMachine>> found = new HashMap<>();
+                for (HatchOrder.Group group : HatchOrder.groups(other)) {
+                    if (group.hatches() == null) {
+                        continue;
+                    }
+                    for (IMetaTileEntity entity : group.hatches()) {
+                        if (entity == null) {
+                            continue;
+                        }
+                        Object base = entity.getBaseMetaTileEntity();
+                        if (!(base instanceof TileEntity hatchTile)) {
+                            continue;
+                        }
+                        if (hatchTile.isInvalid() || hatchTile.getWorldObj() == null) {
+                            continue;
+                        }
+                        int hatchX = hatchTile.xCoord;
+                        int hatchY = hatchTile.yCoord;
+                        int hatchZ = hatchTile.zCoord;
+                        HatchPos pos = new HatchPos(hatchX, hatchY, hatchZ);
+                        List<SharedMachine> entries = found.computeIfAbsent(pos, ignored -> new ArrayList<>());
+                        SharedMachine entry = new SharedMachine(
+                            binding.id(),
+                            name,
+                            HatchIds.of(hatchX, hatchY, hatchZ));
+                        if (!entries.contains(entry)) {
+                            entries.add(entry);
+                        }
+                    }
+                }
+                for (Map.Entry<HatchPos, List<SharedMachine>> foundEntry : found.entrySet()) {
+                    List<SharedMachine> entries = sharedByHatch
+                        .computeIfAbsent(foundEntry.getKey(), ignored -> new ArrayList<>());
+                    for (SharedMachine entry : foundEntry.getValue()) {
+                        if (!entries.contains(entry)) {
+                            entries.add(entry);
+                        }
+                    }
+                }
+                checkedBindings++;
+            } catch (RuntimeException e) {
+                incompleteIds.add(binding.id());
+            }
+        }
+        return new HatchSharing(sharedByHatch, checkedBindings, incompleteIds);
+    }
+
+    /** 是否就是本次探测的目标机器。 */
+    private static boolean isTarget(Binding binding, String targetId, int x, int y, int z) {
+        if (targetId != null && targetId.equals(binding.id())) {
+            return true;
+        }
+        return binding.x() == x && binding.y() == y && binding.z() == z;
     }
 
 }

@@ -1,5 +1,9 @@
 package io.github.gtnhshell.kernel.transfer;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -30,6 +34,36 @@ public final class MoveExecutor {
         long moved = 0L;
         long leftover = 0L;
         String failure = null;
+        List<HatchColor> hatchColors = List.of();
+        boolean colorAware = request.toColor() != null || hasHatchTarget(plan);
+        if (colorAware) {
+            EndpointView fresh = to.view(request, true);
+            Map<String, Long> required = new HashMap<>();
+            for (MovePlan.Step step : plan.steps()) {
+                if (!fresh.loaded()) {
+                    failure = fresh.failureCode();
+                    break;
+                }
+                if (fresh.multiblock()) {
+                    EndpointView.Position target = positionOf(fresh, step.toKey(), request.fluid());
+                    if (target == null || !MovePlanner.accepts(fresh, target, request)) {
+                        failure = "color_conflict";
+                        hatchColors = MovePlanner.rejectedColors(fresh, request);
+                        break;
+                    }
+                    if (required.merge(step.toKey(), step.amount(), Long::sum) > target.capacity()) {
+                        failure = "dest_full";
+                        break;
+                    }
+                } else {
+                    failure = request.toColor() != null ? "bad_argument" : "color_conflict";
+                    break;
+                }
+            }
+            if (failure != null) {
+                return new MoveResult(plan, 0L, remaining(request, from), failure, 0L, hatchColors);
+            }
+        }
         for (MovePlan.Step step : plan.steps()) {
             if (request.fluid()) {
                 FluidStack got = from.takeFluid(request, step.fromKey(), toInt(step.amount()));
@@ -65,7 +99,30 @@ public final class MoveExecutor {
             moved += accepted;
         }
         String code = leftover > 0L ? "rollback_failed" : failure;
-        return new MoveResult(plan, moved, remaining(request, from), code, leftover);
+        List<HatchColor> options = "color_conflict".equals(code) ? hatchColors : List.of();
+        return new MoveResult(plan, moved, remaining(request, from), code, leftover, options);
+    }
+
+    /** 计划里有没有钉到多方块仓的步骤。 */
+    private static boolean hasHatchTarget(MovePlan plan) {
+        for (MovePlan.Step step : plan.steps()) {
+            if (step.toKey() != null && step.toKey()
+                .startsWith("h-")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 在最新视图里按位置键找回计划钉住的仓。 */
+    private static EndpointView.Position positionOf(EndpointView view, String key, boolean fluid) {
+        for (EndpointView.Position position : view.positions()) {
+            if (position.fluid() == fluid && position.key()
+                .equals(key)) {
+                return position;
+            }
+        }
+        return null;
     }
 
     /** 搬完之后重新读一遍来源，得到真实剩余量。 */

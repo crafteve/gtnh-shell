@@ -9,12 +9,15 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
+import io.github.gtnhshell.kernel.identity.MachineJson;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.BlockInfo;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Config;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Content;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Energy;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Hatch;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.HatchCoverage;
+import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.SharedMachine;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.SlotGroup;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.Slots;
 import io.github.gtnhshell.kernel.probe.snapshot.BlockSnapshot.State;
@@ -45,6 +48,17 @@ public final class SnapshotJson {
      * @return JSON 文本
      */
     public static String of(BlockSnapshot snapshot, ProbeDepth depth) {
+        return objectOf(snapshot, depth).toString();
+    }
+
+    /**
+     * 把快照投影成 JSON 对象，供需要继续追加字段的调用方使用。
+     *
+     * @param snapshot 快照
+     * @param depth    详细程度
+     * @return JSON 对象
+     */
+    public static JsonObject objectOf(BlockSnapshot snapshot, ProbeDepth depth) {
         JsonObject root = new JsonObject();
         root.add("target", target(snapshot.target()));
         root.add("block", block(snapshot.block()));
@@ -55,6 +69,7 @@ public final class SnapshotJson {
         if (snapshot.tier() != null && !"none".equals(snapshot.tier())) {
             root.addProperty("tier", snapshot.tier());
         }
+        root.add("hatchCoverage", hatchCoverage(snapshot.hatchCoverage()));
         if (depth == ProbeDepth.SUMMARY) {
             if (snapshot.state() != null) {
                 root.addProperty(
@@ -64,7 +79,7 @@ public final class SnapshotJson {
                             .phase()));
             }
             root.add("summary", summaryOf(snapshot.contents()));
-            return root.toString();
+            return root;
         }
         addIdentity(root, snapshot);
         addSlots(root, snapshot.slots(), depth);
@@ -86,7 +101,7 @@ public final class SnapshotJson {
         if (snapshot.summary() != null) {
             root.add("summary", summary(snapshot.summary()));
         }
-        return root.toString();
+        return root;
     }
 
     /** 目标。 */
@@ -97,9 +112,17 @@ public final class SnapshotJson {
             json.addProperty("id", target.id());
         }
         json.addProperty("name", text(target.name()));
-        if (target.nameKey() != null && !target.nameKey()
-            .isEmpty()) {
-            json.addProperty("nameKey", target.nameKey());
+        MachineJson.put(json, target.identity());
+        if (!target.machine() && target.identity() != null
+            && target.identity()
+                .nameKey() != null
+            && !target.identity()
+                .nameKey()
+                .isEmpty()) {
+            json.addProperty(
+                "nameKey",
+                target.identity()
+                    .nameKey());
         }
         json.addProperty("dim", target.dim());
         JsonArray pos = new JsonArray();
@@ -342,6 +365,21 @@ public final class SnapshotJson {
             json.add("pos", pos);
             json.addProperty("kind", text(hatch.kind()));
             json.addProperty("name", text(hatch.name()));
+            json.addProperty("color", text(hatch.color()));
+            if (hatch.colorId() != null) {
+                json.addProperty("colorId", hatch.colorId());
+            } else {
+                json.add("colorId", JsonNull.INSTANCE);
+            }
+            JsonArray sharedWith = new JsonArray();
+            for (SharedMachine machine : hatch.sharedWith()) {
+                JsonObject entry = new JsonObject();
+                entry.addProperty("id", text(machine.id()));
+                entry.addProperty("name", text(machine.name()));
+                entry.addProperty("hatch", text(machine.hatch()));
+                sharedWith.add(entry);
+            }
+            json.add("sharedWith", sharedWith);
             if (hatch.slots() != null && !hatch.slots()
                 .groups()
                 .isEmpty()) {
@@ -383,6 +421,21 @@ public final class SnapshotJson {
             array.add(json);
         }
         return array;
+    }
+
+    /** 共用仓扫描的覆盖统计。 */
+    private static JsonObject hatchCoverage(HatchCoverage coverage) {
+        HatchCoverage value = coverage == null ? HatchCoverage.NONE : coverage;
+        JsonObject json = new JsonObject();
+        json.addProperty("hatches", value.hatches());
+        json.addProperty("shared", value.shared());
+        json.addProperty("checkedBindings", value.checkedBindings());
+        JsonArray incompleteIds = new JsonArray();
+        for (String id : value.incompleteIds()) {
+            incompleteIds.add(new JsonPrimitive(id));
+        }
+        json.add("incompleteIds", incompleteIds);
+        return json;
     }
 
     /** 容器统计。 */
